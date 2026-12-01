@@ -554,6 +554,10 @@
             color: var(--danger);
         }
 
+        .toast-warning .toast-icon {
+            color: #d97706;
+        }
+
         .toast-info .toast-icon {
             color: var(--blue);
         }
@@ -741,11 +745,13 @@
             const icons = {
                 success: 'fa-circle-check',
                 error: 'fa-circle-xmark',
+                warning: 'fa-triangle-exclamation',
                 info: 'fa-circle-info'
             };
             const titles = {
                 success: 'Berhasil',
                 error: 'Gagal',
+                warning: 'Peringatan',
                 info: 'Informasi'
             };
 
@@ -767,11 +773,20 @@
         $(document).ready(function() {
 
             // ── Server-side flash messages ───────────────────────
-            @if (session('error'))
-                showToast('{{ session('error') }}', 'error');
+            @php $sessionError = session('error'); @endphp
+            @if ($sessionError)
+                showToast({!! json_encode($sessionError) !!}, 'error');
+            @endif
+            @if (isset($errors) && $errors->any())
+                @php $plainSessionError = strip_tags((string) $sessionError); @endphp
+                @foreach ($errors->all() as $error)
+                    @if (!$sessionError || !str_contains($plainSessionError, $error))
+                        showToast({!! json_encode($error) !!}, 'error');
+                    @endif
+                @endforeach
             @endif
             @if (session('success'))
-                showToast('{{ session('success') }}', 'success');
+                showToast({!! json_encode(session('success')) !!}, 'success');
             @endif
 
             // ── Auto-Login via LocalStorage (Remember Token) ──
@@ -852,22 +867,29 @@
 
                 const emailInput = $('#email')[0];
                 const pwInput = $('#password')[0];
-                let toasted = false;
+                let firstMsg = '';
 
                 if (emailInput.validity.valueMissing) {
-                    setFieldError('email', 'email-js-error', 'Email wajib diisi.');
+                    firstMsg = 'Kolom "Email" wajib diisi.';
+                    setFieldError('email', 'email-js-error', firstMsg);
                 } else if (emailInput.validity.typeMismatch) {
-                    setFieldError('email', 'email-js-error', 'Format email tidak valid.');
+                    firstMsg = 'Format email tidak valid.';
+                    setFieldError('email', 'email-js-error', firstMsg);
                 }
 
                 if (pwInput.validity.valueMissing) {
-                    setFieldError('password', 'password-js-error', 'Password wajib diisi.');
+                    const msg = 'Kolom "Kata sandi" wajib diisi.';
+                    if (!firstMsg) firstMsg = msg;
+                    setFieldError('password', 'password-js-error', msg);
+                } else if (pwInput.validity.tooShort) {
+                    const msg = `Kata sandi minimal harus terdiri dari ${pwInput.minLength} karakter.`;
+                    if (!firstMsg) firstMsg = msg;
+                    setFieldError('password', 'password-js-error', msg);
                 }
 
-                if (!toasted) {
-                    const firstInvalid = $(form).find(':invalid').first();
-                    const label = firstInvalid.attr('name') === 'email' ? 'Email' : 'Password';
-                    showToast(label + ' belum diisi dengan benar.', 'error');
+                const firstInvalid = $(form).find(':invalid').first();
+                if (firstInvalid.length) {
+                    showToast(firstMsg || 'Mohon lengkapi kolom login dengan benar.', 'error');
                     firstInvalid.focus();
                 }
             });

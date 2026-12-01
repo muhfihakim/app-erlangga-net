@@ -437,7 +437,7 @@
                 if (type === 'pppoe') {
                     const input = document.getElementById('pppoe_file_input');
                     if (!input.files || input.files.length === 0) {
-                        alert('Silakan pilih file Excel / CSV akun PPPoE terlebih dahulu!');
+                        showToast('Silakan pilih file Excel / CSV akun PPPoE terlebih dahulu!', 'warning');
                         input.focus();
                         return;
                     }
@@ -458,7 +458,7 @@
                 } else {
                     const input = document.getElementById('full_backup_file_input');
                     if (!input.files || input.files.length === 0) {
-                        alert('Silakan pilih file backup CSV lengkap terlebih dahulu!');
+                        showToast('Silakan pilih file backup CSV lengkap terlebih dahulu!', 'warning');
                         input.focus();
                         return;
                     }

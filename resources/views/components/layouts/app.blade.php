@@ -167,13 +167,15 @@
             const container = document.getElementById('toast-container');
             if (!container) return;
 
+            const normalizedType = type === 'danger' ? 'error' : type;
             const toast = document.createElement('div');
-            toast.className = `custom-toast toast-${type}`;
+            toast.className = `custom-toast toast-${normalizedType}`;
             
             let icon = 'fa-circle-check';
             let title = 'Berhasil';
-            if (type === 'error') { icon = 'fa-circle-xmark'; title = 'Gagal'; }
-            if (type === 'info') { icon = 'fa-circle-info'; title = 'Informasi'; }
+            if (normalizedType === 'error') { icon = 'fa-circle-xmark'; title = 'Gagal'; }
+            else if (normalizedType === 'warning') { icon = 'fa-triangle-exclamation'; title = 'Peringatan'; }
+            else if (normalizedType === 'info') { icon = 'fa-circle-info'; title = 'Informasi'; }
 
             toast.innerHTML = `
                 <div class="toast-icon">
@@ -203,12 +205,22 @@
             @if(session('success'))
                 showToast({!! json_encode(session('success')) !!}, 'success');
             @endif
-            @if(session('error'))
-                showToast({!! json_encode(session('error')) !!}, 'error');
+            @if(session('warning'))
+                showToast({!! json_encode(session('warning')) !!}, 'warning');
+            @endif
+            @if(session('info'))
+                showToast({!! json_encode(session('info')) !!}, 'info');
+            @endif
+            @php $sessionError = session('error'); @endphp
+            @if($sessionError)
+                showToast({!! json_encode($sessionError) !!}, 'error');
             @endif
             @if(isset($errors) && $errors->any())
+                @php $plainSessionError = strip_tags((string) $sessionError); @endphp
                 @foreach($errors->all() as $error)
-                    showToast({!! json_encode($error) !!}, 'error');
+                    @if(!$sessionError || !str_contains($plainSessionError, $error))
+                        showToast({!! json_encode($error) !!}, 'error');
+                    @endif
                 @endforeach
             @endif
             @if(session('api_token'))
@@ -258,35 +270,69 @@
                         let labelText = '';
                         let id = firstInvalid.attr('id');
                         
+                        // Prefer explicit data-label if defined
+                        if (firstInvalid.attr('data-label')) {
+                            labelText = firstInvalid.attr('data-label');
+                        }
+
                         // Try finding associated <label for="...">
-                        if (id) {
+                        if (!labelText && id) {
                             let label = $(`label[for="${id}"]`);
-                            if (label.length) labelText = label.text();
+                            if (label.length) labelText = label.first().text();
                         }
                         
-                        // Fallback: Parent .form-group label (common pattern in this app)
+                        // Fallback: Parent .form-group or common spacing wrappers
                         if (!labelText) {
-                            let parentLabel = firstInvalid.closest('.form-group').find('label, .form-label, .form-label-custom');
+                            let parentLabel = firstInvalid.closest('.form-group, .space-y-1, .space-y-1\\.5, .mb-2, .mb-3, .mb-4').find('label, .form-label, .form-label-custom');
                             if (parentLabel.length) labelText = parentLabel.first().text();
                         }
 
-                        // Final Fallbacks: Placeholder or Name
+                        // Final Fallbacks: Placeholder or cleaned Name
                         if (!labelText) {
-                            labelText = firstInvalid.attr('placeholder') || firstInvalid.attr('name') || 'kolom ini';
+                            let rawName = firstInvalid.attr('name') ? firstInvalid.attr('name').replace(/[\[\]]/g, '').replace(/_/g, ' ') : '';
+                            labelText = firstInvalid.attr('placeholder') || rawName || 'kolom ini';
                         }
 
-                        // Clean up label text (remove asterisks and extra spaces)
-                        labelText = labelText.replace('*', '').replace(':', '').trim();
+                        // Clean up label text (remove asterisks, colons, and extra whitespace/newlines)
+                        labelText = labelText.replace(/\*/g, '').replace(':', '').replace(/\s+/g, ' ').trim();
 
-                        // 3. Build User-Friendly Error Message
-                        let errorMessage = `Bidang "${labelText}" wajib diisi!`;
-                        
-                        if (firstInvalid[0].type === 'file') {
-                            errorMessage = `Silakan pilih file untuk "${labelText}".`;
-                        } else if (firstInvalid[0].type === 'radio' || firstInvalid[0].type === 'checkbox') {
-                            errorMessage = `Pilihan "${labelText}" harus dipilih.`;
-                        } else if (firstInvalid[0].validity.typeMismatch && firstInvalid[0].type === 'email') {
-                            errorMessage = `Format email "${labelText}" tidak valid.`;
+                        // 3. Build User-Friendly Indonesian Error Message
+                        const el = firstInvalid[0];
+                        const v = el.validity;
+                        let errorMessage = `Kolom "${labelText}" belum diisi dengan benar.`;
+
+                        if (v.valueMissing) {
+                            if (el.type === 'file') {
+                                errorMessage = `Silakan pilih file untuk "${labelText}".`;
+                            } else if (el.type === 'radio' || el.type === 'checkbox') {
+                                errorMessage = `Pilihan "${labelText}" wajib dipilih.`;
+                            } else if (el.tagName === 'SELECT') {
+                                errorMessage = `Silakan pilih "${labelText}" terlebih dahulu.`;
+                            } else {
+                                errorMessage = `Kolom "${labelText}" wajib diisi.`;
+                            }
+                        } else if (v.typeMismatch) {
+                            if (el.type === 'email') {
+                                errorMessage = `Format email pada "${labelText}" tidak valid.`;
+                            } else if (el.type === 'url') {
+                                errorMessage = `Format URL pada "${labelText}" tidak valid.`;
+                            } else {
+                                errorMessage = `Format isian "${labelText}" tidak valid.`;
+                            }
+                        } else if (v.tooShort) {
+                            errorMessage = `"${labelText}" minimal harus terdiri dari ${el.minLength} karakter.`;
+                        } else if (v.tooLong) {
+                            errorMessage = `"${labelText}" maksimal hanya ${el.maxLength} karakter.`;
+                        } else if (v.rangeUnderflow) {
+                            errorMessage = `Nilai "${labelText}" minimal harus ${el.min}.`;
+                        } else if (v.rangeOverflow) {
+                            errorMessage = `Nilai "${labelText}" maksimal ${el.max}.`;
+                        } else if (v.stepMismatch) {
+                            errorMessage = `Nilai "${labelText}" tidak sesuai dengan kelipatan yang ditentukan.`;
+                        } else if (v.patternMismatch) {
+                            errorMessage = `Format "${labelText}" tidak sesuai ketentuan.`;
+                        } else if (v.badInput) {
+                            errorMessage = `Input pada "${labelText}" tidak valid.`;
                         }
 
                         // 4. Visual Feedback & Toast

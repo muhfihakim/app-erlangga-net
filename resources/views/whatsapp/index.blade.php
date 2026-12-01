@@ -1310,9 +1310,9 @@
                 menu.classList.add('hidden');
 
                 navigator.clipboard.writeText(activeMenuMsg.message).then(() => {
-                    showToast('Teks pesan berhasil disalin');
+                    showToast('Teks pesan berhasil disalin.', 'success');
                 }).catch(() => {
-                    alert('Gagal menyalin teks ke clipboard.');
+                    showToast('Gagal menyalin teks ke clipboard.', 'error');
                 });
             }
 
@@ -1354,20 +1354,20 @@
                     if (data.success) {
                         if (activePhone) loadConversation(activePhone);
                     } else {
-                        alert(data.message || 'Gagal menghapus pesan.');
+                        showToast(data.message || 'Gagal menghapus pesan.', 'error');
                     }
                 })
                 .catch(() => {
                     btn.disabled = false;
                     closeDeleteModal();
-                    alert('Terjadi kesalahan jaringan.');
+                    showToast('Terjadi kesalahan jaringan.', 'error');
                 });
             }
 
             // Unified Submit Composer (Send or Update)
             function submitComposer() {
                 if (!activeContact) {
-                    alert('Silakan pilih kontak terlebih dahulu.');
+                    showToast('Silakan pilih kontak terlebih dahulu.', 'warning');
                     return;
                 }
 
@@ -1410,15 +1410,15 @@
                         input.value = '';
                         input.style.height = 'auto';
                         cancelReply();
-                        showToast('Pesan terkirim ke WhatsApp');
+                        showToast('Pesan terkirim ke WhatsApp.', 'success');
                         loadConversation(activeContact.normalized_phone);
                     } else {
-                        alert(data.message || 'Gagal mengirim pesan ke WhatsApp.');
+                        showToast(data.message || 'Gagal mengirim pesan ke WhatsApp.', 'error');
                     }
                 })
                 .catch(() => {
                     btn.disabled = false;
-                    alert('Terjadi kesalahan jaringan saat mengirim pesan.');
+                    showToast('Terjadi kesalahan jaringan saat mengirim pesan.', 'error');
                 });
             }
 
@@ -1444,12 +1444,12 @@
                         cancelEdit();
                         loadConversation(activeContact.normalized_phone);
                     } else {
-                        alert(data.message || 'Gagal memperbarui pesan.');
+                        showToast(data.message || 'Gagal memperbarui pesan.', 'error');
                     }
                 })
                 .catch(() => {
                     btn.disabled = false;
-                    alert('Terjadi kesalahan jaringan saat mengedit pesan.');
+                    showToast('Terjadi kesalahan jaringan saat mengedit pesan.', 'error');
                 });
             }
 
@@ -1541,7 +1541,7 @@
             function sendInvoiceApi() {
                 const id = document.getElementById('selectInvoice').value;
                 if (!id) {
-                    alert('Silakan pilih invoice terlebih dahulu.');
+                    showToast('Silakan pilih invoice terlebih dahulu.', 'warning');
                     return;
                 }
 
@@ -1569,14 +1569,15 @@
                     btn.innerHTML = origHtml;
                     if (data.success) {
                         closeInvoiceModal();
+                        showToast('Tagihan berhasil dikirim ke WhatsApp.', 'success');
                         loadConversation(activeContact.normalized_phone);
                     } else {
-                        alert(data.message || 'Gagal mengirim tagihan.');
+                        showToast(data.message || 'Gagal mengirim tagihan.', 'error');
                     }
                 })
                 .catch(() => {
                     btn.disabled = false;
-                    alert('Terjadi kesalahan jaringan.');
+                    showToast('Terjadi kesalahan jaringan.', 'error');
                 });
             }
 
@@ -1649,17 +1650,6 @@
                 s = s.replace(/`(.*?)`/g, '<code class="bg-black/5 px-1 rounded text-xs font-mono">$1</code>');
                 s = s.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-sky-600 hover:underline">$1</a>');
                 return s;
-            }
-
-            function showToast(msg) {
-                const toast = document.createElement('div');
-                toast.className = 'fixed bottom-5 right-5 bg-slate-900 text-white text-xs font-semibold px-3 py-2 rounded-lg shadow-lg z-50 transition-opacity';
-                toast.textContent = msg;
-                document.body.appendChild(toast);
-                setTimeout(() => {
-                    toast.style.opacity = '0';
-                    setTimeout(() => toast.remove(), 200);
-                }, 2200);
             }
         </script>
     @endsection

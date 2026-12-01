@@ -620,6 +620,7 @@
     }
     .toast-success .toast-icon { background: #dcfce7; color: #15803d; }
     .toast-error .toast-icon   { background: #fef2f2; color: #dc2626; }
+    .toast-warning .toast-icon { background: #fef3c7; color: #d97706; }
     .toast-info .toast-icon    { background: #f0f9ff; color: #0ea5e9; }
     
     .toast-content { flex: 1; }

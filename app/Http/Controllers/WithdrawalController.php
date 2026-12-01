@@ -51,7 +51,7 @@ class WithdrawalController extends Controller
     {
         $user = auth()->user();
         if (!$user || !$user->isSuperAdmin()) {
-            return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
+            return response()->json(['success' => false, 'message' => 'Anda tidak memiliki akses.'], 403);
         }
 
         $request->validate([
@@ -120,7 +120,7 @@ class WithdrawalController extends Controller
     {
         $user = auth()->user();
         if (!$user || !$user->isSuperAdmin()) {
-            return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
+            return response()->json(['success' => false, 'message' => 'Anda tidak memiliki akses.'], 403);
         }
 
         $request->validate([
@@ -251,7 +251,7 @@ class WithdrawalController extends Controller
     {
         $user = auth()->user();
         if (!$user || !$user->isSuperAdmin()) {
-            return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
+            return response()->json(['success' => false, 'message' => 'Anda tidak memiliki akses.'], 403);
         }
 
         if (!$withdrawal->xendit_disbursement_id) {
@@ -283,7 +283,7 @@ class WithdrawalController extends Controller
 
             return response()->json(['success' => false, 'message' => 'Gagal mengambil data dari Xendit.'], 400);
         } catch (\Throwable $e) {
-            return response()->json(['success' => false, 'message' => 'Error: ' . $e->getMessage()], 500);
+            return response()->json(['success' => false, 'message' => 'Terjadi kesalahan: ' . $e->getMessage()], 500);
         }
     }
 

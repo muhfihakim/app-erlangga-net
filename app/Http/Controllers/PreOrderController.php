@@ -370,7 +370,7 @@ class PreOrderController extends Controller
 
             return redirect()->route('pre_orders.index')->with('success', 'Tidak ada perubahan pada data pre-order.');
         } catch (\Illuminate\Validation\ValidationException $e) {
-            return redirect()->back()->withErrors($e->validator)->withInput()->with('error', 'Gagal update: ' . implode(', ', $e->validator->errors()->all()));
+            return redirect()->back()->withErrors($e->validator)->withInput()->with('error', 'Gagal memperbarui data: ' . implode(', ', $e->validator->errors()->all()));
         } catch (\Exception $e) {
             return redirect()->back()->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
         }

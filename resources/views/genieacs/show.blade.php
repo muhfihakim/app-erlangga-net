@@ -417,7 +417,7 @@
                 .catch(err => {
                     btn.disabled = false;
                     btn.innerHTML = origText;
-                    showToast('Network error saat mengirim ke GenieACS.', 'error');
+                    showToast('Terjadi kesalahan jaringan saat mengirim ke GenieACS.', 'error');
                 });
             }
 
@@ -452,7 +452,7 @@
                 .catch(err => {
                     btn.disabled = false;
                     btn.innerHTML = origText;
-                    showToast('Network error saat menghubungi GenieACS.', 'error');
+                    showToast('Terjadi kesalahan jaringan saat menghubungi GenieACS.', 'error');
                 });
             }
 
@@ -484,7 +484,7 @@
                 .catch(err => {
                     btn.disabled = false;
                     btn.innerHTML = origText;
-                    showToast('Network error saat menghubungi GenieACS.', 'error');
+                    showToast('Terjadi kesalahan jaringan saat menghubungi GenieACS.', 'error');
                 });
             }
         </script>

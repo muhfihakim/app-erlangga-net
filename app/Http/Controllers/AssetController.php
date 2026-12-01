@@ -40,7 +40,7 @@ class AssetController extends Controller
 
         Asset::create($validated);
 
-        return redirect()->back()->with('success', 'Asset berhasil ditambahkan.');
+        return redirect()->back()->with('success', 'Aset berhasil ditambahkan.');
     }
 
     public function update(Request $request, Asset $asset)
@@ -56,7 +56,7 @@ class AssetController extends Controller
 
         $asset->update($validated);
 
-        return redirect()->back()->with('success', 'Asset berhasil diperbarui.');
+        return redirect()->back()->with('success', 'Aset berhasil diperbarui.');
     }
 
     public function destroy(Asset $asset)
@@ -64,12 +64,12 @@ class AssetController extends Controller
         if (!auth()->user()->isAdmin()) abort(403);
 
         if ($asset->transactions()->exists()) {
-            return redirect()->back()->with('error', 'Asset tidak bisa dihapus karena memiliki riwayat transaksi.');
+            return redirect()->back()->with('error', 'Aset tidak bisa dihapus karena memiliki riwayat transaksi.');
         }
 
         $asset->delete();
 
-        return redirect()->back()->with('success', 'Asset berhasil dihapus.');
+        return redirect()->back()->with('success', 'Aset berhasil dihapus.');
     }
 
     public function transactions(Request $request)

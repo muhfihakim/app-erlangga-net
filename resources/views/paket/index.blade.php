@@ -506,17 +506,17 @@
                 const targetId = $('#migrate_target_paket_id').val();
 
                 if (!sourceId) {
-                    alert('Silakan pilih Paket Asal terlebih dahulu.');
+                    showToast('Silakan pilih Paket Asal terlebih dahulu.', 'warning');
                     return false;
                 }
 
                 if (!targetId) {
-                    alert('Silakan pilih Paket Tujuan terlebih dahulu.');
+                    showToast('Silakan pilih Paket Tujuan terlebih dahulu.', 'warning');
                     return false;
                 }
 
                 if (sourceId === targetId) {
-                    alert('Paket Asal dan Paket Tujuan tidak boleh sama.');
+                    showToast('Paket Asal dan Paket Tujuan tidak boleh sama.', 'warning');
                     return false;
                 }
 

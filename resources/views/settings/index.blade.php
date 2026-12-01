@@ -1635,7 +1635,7 @@ ${scriptIsolir}`;
                     })
                     .catch(err => {
                         if (btnText) btnText.innerHTML = originalBtnText;
-                        showToast('Network error / endpoint gagal dihubungi.', 'error');
+                        showToast('Terjadi kesalahan jaringan / endpoint gagal dihubungi.', 'error');
                     });
             }
 

@@ -854,7 +854,7 @@ class CustomerController extends Controller
     public function update(Request $request, $id)
     {
         if (!auth()->user()->isAdmin()) {
-            return redirect()->route('customers.active-list')->with('error', 'Unauthorized action.');
+            return redirect()->route('customers.active-list')->with('error', 'Anda tidak memiliki akses untuk melakukan tindakan ini.');
         }
 
         $customer = Customer::findOrFail($id);

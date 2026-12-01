@@ -19,6 +19,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Paksa locale Indonesia untuk seluruh pesan validasi, autentikasi, dan format tanggal Carbon
+        app()->setLocale('id');
+        \Carbon\Carbon::setLocale('id');
+
         // Gunakan model PersonalAccessToken kustom agar mendukung soft-deleted Customer
         \Laravel\Sanctum\Sanctum::usePersonalAccessTokenModel(\App\Models\PersonalAccessToken::class);
 

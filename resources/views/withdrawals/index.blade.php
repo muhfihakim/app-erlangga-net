@@ -850,7 +850,7 @@
                     .catch(err => {
                         btn.disabled = false;
                         btn.innerHTML = originalText;
-                        showToast('Network error saat mengirim OTP.', 'error');
+                        showToast('Terjadi kesalahan jaringan saat mengirim OTP.', 'error');
                     });
             }
 
