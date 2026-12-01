@@ -252,7 +252,8 @@
                     dom: 'tpir',
                     language: {
                         processing: "<i class='fa-solid fa-circle-notch fa-spin text-sky-500 text-2xl'></i>",
-                        zeroRecords: "Data PPPoE tidak ditemukan",
+                        emptyTable: "Data tidak ditemukan",
+                        zeroRecords: "Data tidak ditemukan",
                         paginate: {
                             previous: '<i class="fa-solid fa-chevron-left"></i>',
                             next: '<i class="fa-solid fa-chevron-right"></i>'

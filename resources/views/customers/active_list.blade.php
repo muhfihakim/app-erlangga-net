@@ -1320,6 +1320,7 @@
                         "responsive": true,
                         "dom": 'tpir',
                         "language": {
+                            "emptyTable": "Data tidak ditemukan",
                             "zeroRecords": "Data tidak ditemukan",
                             "paginate": {
                                 "previous": '<i class="fa-solid fa-chevron-left"></i>',
@@ -1401,8 +1402,8 @@
                     language: {
                         processing: "<i class='fa-solid fa-circle-notch fa-spin text-sky-500 text-2xl'></i>",
                         infoEmpty: "Data tidak ditemukan",
-                        emptyTable: "Belum ada data pelanggan",
-                        zeroRecords: "Pencarian tidak menemukan hasil",
+                        emptyTable: "Data tidak ditemukan",
+                        zeroRecords: "Data tidak ditemukan",
                         paginate: {
                             previous: '<i class="fa-solid fa-chevron-left"></i>',
                             next: '<i class="fa-solid fa-chevron-right"></i>'
@@ -1696,7 +1697,7 @@
 
                 let html = '';
                 if (hosts.length === 0) {
-                    html = '<tr><td colspan="5" class="text-center py-6 text-slate-400">Tidak ada perangkat yang terdeteksi terhubung saat ini.</td></tr>';
+                    html = '<tr><td colspan="5" class="text-center py-6 text-slate-400">Data tidak ditemukan</td></tr>';
                 } else {
                     hosts.forEach(function(h) {
                         const isAct = h.active;

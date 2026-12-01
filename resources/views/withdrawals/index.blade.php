@@ -427,7 +427,7 @@
                     @empty
                         <tr>
                             <td colspan="8" class="py-8 text-center text-slate-400">
-                                Belum ada riwayat penarikan dana.
+                                Data tidak ditemukan
                             </td>
                         </tr>
                     @endforelse

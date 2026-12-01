@@ -905,8 +905,7 @@ show gpon onu state gpon-olt_${port}`;
                                 });
 
                                 if (count === 0) {
-                                    html =
-                                        '<tr><td colspan="6" style="text-align: center; padding: 4rem; color: #94a3b8;">Tidak ada data ONU ditemukan.</td></tr>';
+                                    html = '';
                                 }
 
                                 $('#dashboard-onu-body').html(html);
@@ -927,6 +926,7 @@ show gpon onu state gpon-olt_${port}`;
                                     "responsive": true,
                                     "dom": 'tpir',
                                     "language": {
+                                        "emptyTable": "Data tidak ditemukan",
                                         "zeroRecords": "Data tidak ditemukan",
                                         "paginate": {
                                             "previous": '<i class="fa-solid fa-chevron-left"></i>',

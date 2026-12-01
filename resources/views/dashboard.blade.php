@@ -475,7 +475,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @forelse ($logs as $log)
+                            @foreach ($logs as $log)
                                 <tr>
                                     <td style="text-align: center; color: #94a3b8; font-weight: 700;">
                                         {{ $loop->iteration }}</td>
@@ -500,16 +500,7 @@
                                     </td>
                                     <td style="text-align: center; font-size: 13px;">{{ $log->description }}</td>
                                 </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="5" style="text-align: center; padding: 4rem 2rem;">
-                                        <i class="fa-solid fa-inbox"
-                                            style="font-size: 3rem; color: #e2e8f0; margin-bottom: 1rem; display: block;"></i>
-                                        <p style="font-weight: 600; color: #94a3b8; margin: 0;">Belum ada aktivitas
-                                            yang tercatat.</p>
-                                    </td>
-                                </tr>
-                            @endforelse
+                            @endforeach
                         </tbody>
                     </table>
                 </div>
@@ -571,6 +562,7 @@
                     "responsive": true,
                     "dom": 'tpir', // Hide default search box
                     "language": {
+                        "emptyTable": "Data tidak ditemukan",
                         "zeroRecords": "Data tidak ditemukan",
                         "paginate": {
                             "previous": '<i class="fa-solid fa-chevron-left"></i>',

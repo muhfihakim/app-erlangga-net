@@ -106,7 +106,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse ($waitingList as $po)
+                    @foreach ($waitingList as $po)
                         <tr>
                             <td style="text-align: center; color: #94a3b8; font-weight: 700;">{{ $loop->iteration }}</td>
                             <td style="text-align: center; font-family: monospace; font-size: 11px; color: #64748b;">
@@ -226,13 +226,7 @@
                                 </div>
                             </td>
                         </tr>
-                    @empty
-                        <tr>
-                            <td colspan="9" class="text-center py-8 text-slate-400 text-xs italic">
-                                Belum ada calon pelanggan di daftar prospek tunggu (waiting list ekspansi).
-                            </td>
-                        </tr>
-                    @endforelse
+                    @endforeach
                 </tbody>
             </table>
         </div>
@@ -328,7 +322,8 @@
                     responsive: true,
                     dom: 'tpir',
                     language: {
-                        zeroRecords: '<div class="p-4 text-center text-xs text-slate-400">Data tidak ditemukan</div>',
+                        emptyTable: "Data tidak ditemukan",
+                        zeroRecords: "Data tidak ditemukan",
                         paginate: {
                             previous: 'Sebelumnya',
                             next: 'Berikutnya'

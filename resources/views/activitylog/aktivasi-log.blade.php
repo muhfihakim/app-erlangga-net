@@ -175,6 +175,7 @@
                     "responsive": true,
                     "dom": 'tpir',
                     "language": {
+                        "emptyTable": "Data tidak ditemukan",
                         "zeroRecords": "Data tidak ditemukan",
                         "paginate": {
                             "previous": '<i class="fa-solid fa-chevron-left"></i>',

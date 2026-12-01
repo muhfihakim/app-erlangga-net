@@ -75,7 +75,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse($transactions as $trans)
+                    @foreach($transactions as $trans)
                         <tr>
                             <td style="text-align: center; color: #94a3b8; font-weight: 700;">
                                 {{ $loop->iteration }}
@@ -124,11 +124,7 @@
                                 {{ $trans->description ?: '-' }}
                             </td>
                         </tr>
-                    @empty
-                        <tr>
-                            <td colspan="7" style="padding: 2.5rem 0; color: #94a3b8; font-weight: 600; text-align: center;">Belum ada data transaksi.</td>
-                        </tr>
-                    @endforelse
+                    @endforeach
                 </tbody>
             </table>
         </div>
@@ -266,6 +262,7 @@
                     "responsive": true,
                     "dom": 'tpir',
                     "language": {
+                        "emptyTable": "Data tidak ditemukan",
                         "zeroRecords": "Data tidak ditemukan",
                         "paginate": {
                             "previous": '<i class="fa-solid fa-chevron-left"></i>',

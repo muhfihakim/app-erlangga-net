@@ -408,7 +408,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="text-center text-slate-400 py-6 font-semibold">Belum ada riwayat invoice untuk pelanggan ini.</td>
+                            <td colspan="7" class="text-center text-slate-400 py-6 font-semibold">Data tidak ditemukan</td>
                         </tr>
                     @endforelse
                 </tbody>
