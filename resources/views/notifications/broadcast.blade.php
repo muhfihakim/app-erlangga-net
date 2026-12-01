@@ -475,7 +475,8 @@
                     ],
                     language: {
                         processing: "<i class='fa-solid fa-circle-notch fa-spin text-sky-500 text-2xl'></i>",
-                        zeroRecords: "<div class='py-8 text-center text-slate-400'><i class='fa-solid fa-bullhorn text-3xl mb-2 text-slate-300 block'></i>Belum ada data pemberitahuan</div>",
+                        emptyTable: "Data tidak ditemukan",
+                        zeroRecords: "Data tidak ditemukan",
                         paginate: {
                             previous: '<i class="fa-solid fa-chevron-left"></i>',
                             next: '<i class="fa-solid fa-chevron-right"></i>'
