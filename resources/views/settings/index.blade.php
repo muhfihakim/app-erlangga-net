@@ -1394,8 +1394,11 @@
                 const poolIsolirGateway = document.getElementById('pool_isolir_gateway')?.value.trim() || '172.30.0.1';
 
                 const dnsServers = document.getElementById('mikrotik_dns_servers')?.value.trim() || '8.8.8.8,1.1.1.1';
-                const webPortalIp = document.getElementById('web_portal_ip')?.value.trim() || window.location.hostname ||
+                const rawWebPortal = document.getElementById('web_portal_ip')?.value.trim() || window.location.hostname ||
                     '192.168.21.202';
+                const cleanWebPortal = rawWebPortal.replace(/^https?:\/\//i, '').split('/')[0];
+                const [webPortalHost, webPortalPort] = cleanWebPortal.split(':');
+                const isPortalIp = /^(25[0-5]|2[0-4]\d|[01]?\d\d?)(\.(25[0-5]|2[0-4]\d|[01]?\d\d?)){3}$/.test(webPortalHost);
 
                 // Determine Isolir Subnet from gateway or range
                 let isolirSubnet = '172.30.0.0/16';
@@ -1474,24 +1477,51 @@ ${paketProfilesScript}
 # ================================================================
 /user add name=${apiUser} password="${apiPass}" group=full comment="API User App Erlangga Net"`;
 
-                // 4. Script Firewall Filter & NAT Isolir
+                // 4. Script Firewall Filter & NAT Isolir (Support IP Statis maupun Domain Dinamis / Cloudflare CDN)
+                const portalPort = webPortalPort || '80';
+                const redirectDomainUrl = `${webPortalHost}${webPortalPort ? ':' + webPortalPort : ''}/isolir`;
+                const natRedirectSection = isPortalIp
+                    ? `# ================================================================
+# 4. FIREWALL NAT: REDIRECT PORT 80 KE WEB PORTAL ISOLIR
+# ================================================================
+/ip firewall nat remove [find comment="Redirect ke Web Isolir"]
+/ip firewall nat add chain=dstnat src-address=${isolirSubnet} dst-address-list=!web-isolir protocol=tcp dst-port=80 action=dst-nat to-addresses=${webPortalHost} to-ports=${portalPort} comment="Redirect ke Web Isolir"`
+                    : `# ================================================================
+# 4. WEB PROXY & NAT: REDIRECT PORT 80 KE DOMAIN PORTAL (SUPPORT CDN)
+# ================================================================
+/ip proxy set enabled=yes port=8080
+/ip proxy access remove [find comment~"Web Isolir"]
+/ip proxy access add src-address=${isolirSubnet} dst-host="${webPortalHost}" action=allow comment="Allow Web Isolir"
+/ip proxy access add src-address=${isolirSubnet} action=deny redirect-to="${redirectDomainUrl}" comment="Redirect Web Isolir"
+/ip proxy access add action=deny comment="Block Proxy Non-Isolir Web Isolir"
+/ip firewall nat remove [find comment="Redirect ke Web Isolir"]
+/ip firewall nat add chain=dstnat src-address=${isolirSubnet} dst-address-list=!web-isolir protocol=tcp dst-port=80 action=redirect to-ports=8080 comment="Redirect ke Web Isolir"`;
+
                 const scriptIsolir =
                     `# ================================================================
-# 1. FIREWALL FILTER: IZINKAN AKSES KE DNS & WEB PORTAL ISOLIR
+# 1. ADDRESS LIST WEB PORTAL ISOLIR (OTOMATIS RESOLVE DOMAIN/CDN)
 # ================================================================
-/ip firewall filter add chain=forward src-address=${isolirSubnet} protocol=udp dst-port=53 action=accept comment="Allow DNS UDP Isolir"
-/ip firewall filter add chain=forward src-address=${isolirSubnet} protocol=tcp dst-port=53 action=accept comment="Allow DNS TCP Isolir"
-/ip firewall filter add chain=forward src-address=${isolirSubnet} dst-address=${webPortalIp} action=accept comment="Allow Isolir ke Web Portal"
+# Pastikan /ip dns MikroTik sudah aktif agar domain ter-resolve ke IP Address List
+/ip firewall address-list remove [find list=web-isolir]
+/ip firewall address-list add list=web-isolir address=${webPortalHost} comment="Web Portal Isolir"
 
 # ================================================================
-# 2. FIREWALL FILTER: BLOKIR SELURUH INTERNET LAIN PELANGGAN ISOLIR
+# 2. FIREWALL FILTER: IZINKAN AKSES KE DNS & WEB PORTAL ISOLIR
+# ================================================================
+/ip firewall filter remove [find comment="Allow DNS UDP Isolir"]
+/ip firewall filter remove [find comment="Allow DNS TCP Isolir"]
+/ip firewall filter remove [find comment="Allow Isolir ke Web Portal"]
+/ip firewall filter remove [find comment="Drop Internet Isolir"]
+/ip firewall filter add chain=forward src-address=${isolirSubnet} protocol=udp dst-port=53 action=accept comment="Allow DNS UDP Isolir"
+/ip firewall filter add chain=forward src-address=${isolirSubnet} protocol=tcp dst-port=53 action=accept comment="Allow DNS TCP Isolir"
+/ip firewall filter add chain=forward src-address=${isolirSubnet} dst-address-list=web-isolir action=accept comment="Allow Isolir ke Web Portal"
+
+# ================================================================
+# 3. FIREWALL FILTER: BLOKIR SELURUH INTERNET LAIN PELANGGAN ISOLIR
 # ================================================================
 /ip firewall filter add chain=forward src-address=${isolirSubnet} action=drop comment="Drop Internet Isolir"
 
-# ================================================================
-# 3. FIREWALL NAT: REDIRECT PORT 80 KE WEB PORTAL ISOLIR
-# ================================================================
-/ip firewall nat add chain=dstnat src-address=${isolirSubnet} protocol=tcp dst-port=80 action=dst-nat to-addresses=${webPortalIp} to-ports=80 comment="Redirect ke Web Isolir"`;
+${natRedirectSection}`;
 
                 // 5. Script All-in-One Full Plug & Play
                 const scriptAll = `# ================================================================
