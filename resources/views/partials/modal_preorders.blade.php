@@ -350,8 +350,8 @@
                                 <!-- Foto KTP -->
                                 <div>
                                     <span class="text-[11px] font-semibold text-slate-600 block mb-1">Foto KTP / Identitas</span>
-                                    <div class="w-full h-24 rounded-lg overflow-hidden border border-slate-200 bg-white flex items-center justify-center relative group">
-                                        <img id="detail_foto_ktp" src="" class="w-full h-full object-cover hidden cursor-pointer transition hover:scale-105 duration-200" alt="Foto KTP" onclick="window.open(this.src, '_blank')">
+                                    <div class="w-full h-28 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 flex items-center justify-center relative group">
+                                        <img id="detail_foto_ktp" src="" class="w-full h-full object-contain hidden cursor-pointer transition hover:scale-105 duration-200" alt="Foto KTP" onclick="window.open(this.src, '_blank')" onerror="this.classList.add('hidden'); document.getElementById('no_ktp_placeholder')?.classList.remove('hidden');">
                                         <div id="no_ktp_placeholder" class="text-slate-300 text-xs text-center flex flex-col items-center gap-1">
                                             <i class="fa-regular fa-id-card text-xl text-slate-300"></i>
                                             <span class="text-[10px] text-slate-400">Tidak dilampirkan</span>
@@ -362,8 +362,8 @@
                                 <!-- Foto Rumah -->
                                 <div>
                                     <span class="text-[11px] font-semibold text-slate-600 block mb-1">Foto Rumah / Lokasi</span>
-                                    <div class="w-full h-24 rounded-lg overflow-hidden border border-slate-200 bg-white flex items-center justify-center relative group">
-                                        <img id="detail_foto_rumah" src="" class="w-full h-full object-cover hidden cursor-pointer transition hover:scale-105 duration-200" alt="Foto Rumah" onclick="window.open(this.src, '_blank')">
+                                    <div class="w-full h-28 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 flex items-center justify-center relative group">
+                                        <img id="detail_foto_rumah" src="" class="w-full h-full object-contain hidden cursor-pointer transition hover:scale-105 duration-200" alt="Foto Rumah" onclick="window.open(this.src, '_blank')" onerror="this.classList.add('hidden'); document.getElementById('no_rumah_placeholder')?.classList.remove('hidden');">
                                         <div id="no_rumah_placeholder" class="text-slate-300 text-xs text-center flex flex-col items-center gap-1">
                                             <i class="fa-regular fa-image text-xl text-slate-300"></i>
                                             <span class="text-[10px] text-slate-400">Tidak dilampirkan</span>

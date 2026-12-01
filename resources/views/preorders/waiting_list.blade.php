@@ -77,6 +77,7 @@
                 <div style="flex: 1.5; min-width: 200px;">
                     <label class="form-label-custom">Cari Prospek</label>
                     <div class="search-wrap !max-w-full !mb-0">
+                        <i class="fa-solid fa-magnifying-glass search-icon"></i>
                         <input type="search" class="search-input custom-search !h-8.5 !text-xs" id="waiting-list-search" placeholder="Cari nama, alamat, kendala..."
                             autocomplete="off" onkeydown="return event.key != 'Enter';" />
                     </div>
@@ -171,26 +172,20 @@
                             </td>
                             <td style="text-align: center;">
                                 <div class="flex items-center justify-center gap-1.5 flex-wrap">
-                                    {{-- Re-open Button (Aktifkan ke PO) --}}
+                                    {{-- Re-open & Approve Buttons --}}
                                     @if (Auth::user()->isAdmin() || (auth()->user()->jabatan === 'Sales' && $po->id_sales == auth()->id()))
                                         @if (!$po->is_unspek_approved)
-                                            <form action="{{ route('pre_orders.approve_unspek', $po->id) }}" method="POST" class="inline"
-                                                onsubmit="return confirm('Setujui calon pelanggan ini resmi masuk ke Waiting List Ekspansi?')">
-                                                @csrf
-                                                <button type="submit" class="topbar-icon-btn !w-8 !h-8 !rounded-lg hover:!bg-emerald-50 hover:!border-emerald-300"
-                                                    title="Setujui Masuk Waiting List">
-                                                    <i class="fa-solid fa-check text-emerald-600"></i>
-                                                </button>
-                                            </form>
-                                        @endif
-                                        <form action="{{ route('pre_orders.reopen_unspek', $po->id) }}" method="POST" class="inline"
-                                            onsubmit="return confirm('Aktifkan kembali calon pelanggan ini ke antrean Pre-Order & Aktivasi?')">
-                                            @csrf
-                                            <button type="submit" class="topbar-icon-btn !w-8 !h-8 !rounded-lg hover:!bg-sky-50 hover:!border-sky-300"
-                                                title="Aktifkan ke Pre-Order">
-                                                <i class="fa-solid fa-arrow-up-right-from-square text-sky-600"></i>
+                                            <button type="button" class="topbar-icon-btn !w-8 !h-8 !rounded-lg hover:!bg-emerald-50 hover:!border-emerald-300 inline-flex items-center justify-center"
+                                                onclick="openApproveWaitingListModal('{{ route('pre_orders.approve_unspek', $po->id) }}', '{{ addslashes($po->nama_lengkap) }}')"
+                                                title="Setujui Masuk Waiting List">
+                                                <i class="fa-solid fa-check text-emerald-600"></i>
                                             </button>
-                                        </form>
+                                        @endif
+                                        <button type="button" class="topbar-icon-btn !w-8 !h-8 !rounded-lg hover:!bg-sky-50 hover:!border-sky-300 inline-flex items-center justify-center"
+                                            onclick="openReopenWaitingListModal('{{ route('pre_orders.reopen_unspek', $po->id) }}', '{{ addslashes($po->nama_lengkap) }}')"
+                                            title="Aktifkan ke Pre-Order">
+                                            <i class="fa-solid fa-arrow-up-right-from-square text-sky-600"></i>
+                                        </button>
                                     @endif
 
                                     {{-- Detail Button --}}
@@ -234,12 +229,114 @@
 
     @include('partials.modal_preorders')
 
+    {{-- Modal Konfirmasi Setujui Masuk Waiting List --}}
+    <div class="modal-overlay" id="approveWaitingListModal">
+        <div class="modal-box max-w-md bg-white border border-slate-300 shadow-2xl rounded-2xl overflow-hidden">
+            <div class="modal-header border-b border-slate-200 bg-white px-6 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center text-sm border border-emerald-100 shrink-0">
+                        <i class="fa-solid fa-check"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900 m-0">Setujui Waiting List Ekspansi</h3>
+                        <p class="text-xs text-slate-500 m-0 mt-0.5">Konfirmasi verifikasi prospek perluasan jaringan.</p>
+                    </div>
+                </div>
+                <button type="button" class="modal-close" onclick="closeCustomModal('approveWaitingListModal')">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form id="approveWaitingListForm" method="POST" action="" class="m-0">
+                @csrf
+                <div class="modal-body p-5 bg-white">
+                    <div class="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 space-y-1">
+                        <div class="font-bold flex items-center gap-1.5 text-emerald-900">
+                            <i class="fa-solid fa-circle-check"></i> Konfirmasi Persetujuan:
+                        </div>
+                        <p class="m-0 leading-relaxed text-slate-700">
+                            Setujui calon pelanggan <strong id="approve_po_name" class="text-slate-900 font-bold"></strong> resmi masuk ke daftar <strong>Waiting List Ekspansi</strong>?
+                        </p>
+                    </div>
+                </div>
+                <div class="modal-footer border-t border-slate-200 bg-slate-50 px-6 py-3 flex items-center justify-between gap-2">
+                    <button type="button" class="btn-cancel !h-8.5 !px-4 text-xs font-semibold flex items-center gap-1.5" onclick="closeCustomModal('approveWaitingListModal')">
+                        <i class="fa-solid fa-xmark"></i> Batal
+                    </button>
+                    <button type="submit" class="btn-primary-admin !bg-emerald-600 hover:!bg-emerald-700 !text-white !h-8.5 !px-5 text-xs font-semibold shadow-xs flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-check"></i> Setujui
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {{-- Modal Konfirmasi Aktifkan Kembali ke Pre-Order --}}
+    <div class="modal-overlay" id="reopenWaitingListModal">
+        <div class="modal-box max-w-md bg-white border border-slate-300 shadow-2xl rounded-2xl overflow-hidden">
+            <div class="modal-header border-b border-slate-200 bg-white px-6 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center text-sm border border-sky-100 shrink-0">
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900 m-0">Aktifkan ke Pre-Order</h3>
+                        <p class="text-xs text-slate-500 m-0 mt-0.5">Kembalikan prospek ke antrean Pre-Order & Aktivasi.</p>
+                    </div>
+                </div>
+                <button type="button" class="modal-close" onclick="closeCustomModal('reopenWaitingListModal')">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form id="reopenWaitingListForm" method="POST" action="" class="m-0">
+                @csrf
+                <div class="modal-body p-5 bg-white">
+                    <div class="p-3.5 bg-sky-50 border border-sky-200 rounded-xl text-xs text-sky-800 space-y-1">
+                        <div class="font-bold flex items-center gap-1.5 text-sky-900">
+                            <i class="fa-solid fa-circle-info"></i> Konfirmasi Pengaktifan:
+                        </div>
+                        <p class="m-0 leading-relaxed text-slate-700">
+                            Aktifkan kembali calon pelanggan <strong id="reopen_po_name" class="text-slate-900 font-bold"></strong> ke antrean <strong>Pre-Order & Aktivasi</strong>?
+                        </p>
+                    </div>
+                </div>
+                <div class="modal-footer border-t border-slate-200 bg-slate-50 px-6 py-3 flex items-center justify-between gap-2">
+                    <button type="button" class="btn-cancel !h-8.5 !px-4 text-xs font-semibold flex items-center gap-1.5" onclick="closeCustomModal('reopenWaitingListModal')">
+                        <i class="fa-solid fa-xmark"></i> Batal
+                    </button>
+                    <button type="submit" class="btn-primary-admin !bg-sky-600 hover:!bg-sky-700 !text-white !h-8.5 !px-5 text-xs font-semibold shadow-xs flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i> Aktifkan Kembali
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     @section('Scripts')
         <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
         <script src="{{ asset('dist/js/jquery.dataTables.min.js') }}"></script>
         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
         <script>
+            function openApproveWaitingListModal(actionUrl, customerName) {
+                const form = document.getElementById('approveWaitingListForm');
+                const nameEl = document.getElementById('approve_po_name');
+                if (form && nameEl) {
+                    form.action = actionUrl;
+                    nameEl.textContent = customerName || '-';
+                    openCustomModal('approveWaitingListModal');
+                }
+            }
+
+            function openReopenWaitingListModal(actionUrl, customerName) {
+                const form = document.getElementById('reopenWaitingListForm');
+                const nameEl = document.getElementById('reopen_po_name');
+                if (form && nameEl) {
+                    form.action = actionUrl;
+                    nameEl.textContent = customerName || '-';
+                    openCustomModal('reopenWaitingListModal');
+                }
+            }
+
             function openCustomModal(modalId, triggerEl = null) {
                 const modal = document.getElementById(modalId);
                 if (!modal) return;
@@ -261,36 +358,40 @@
 
                     const wa = $btn.data('wa');
                     if (wa && wa !== '-') {
+                        $('#detail_wa').text(wa);
                         let cleanWa = String(wa).replace(/[^0-9]/g, '');
                         if (cleanWa.startsWith('0')) cleanWa = '62' + cleanWa.substring(1);
-                        $('#detail_wa').html(`<a href="https://wa.me/${cleanWa}" target="_blank" class="text-emerald-600 hover:underline font-semibold">${wa}</a>`);
+                        $('#detail_wa_btn').attr('href', `https://wa.me/${cleanWa}`).removeClass('hidden');
                     } else {
                         $('#detail_wa').text('-');
+                        $('#detail_wa_btn').addClass('hidden');
                     }
 
                     const coord = $btn.data('koordinat');
-                    if (coord && coord !== '-' && coord.includes(',')) {
-                        $('#detail_koordinat').html(`<a href="https://www.google.com/maps/search/?api=1&query=${coord}" target="_blank" class="text-indigo-600 hover:underline font-mono">${coord}</a>`);
+                    if (coord && coord !== '-' && String(coord).includes(',')) {
+                        $('#detail_koordinat').text(coord);
+                        $('#detail_maps_link').attr('href', `https://www.google.com/maps/dir/?api=1&destination=${coord}`).removeClass('hidden');
                     } else {
-                        $('#detail_koordinat').text(coord || '-');
+                        $('#detail_koordinat').text(coord || 'Belum diatur');
+                        $('#detail_maps_link').addClass('hidden');
                     }
 
                     const fotoKtp = $btn.data('foto-ktp');
                     if (fotoKtp) {
                         $('#detail_foto_ktp').attr('src', fotoKtp).removeClass('hidden');
-                        $('#detail_foto_ktp_empty').addClass('hidden');
+                        $('#no_ktp_placeholder').addClass('hidden');
                     } else {
-                        $('#detail_foto_ktp').addClass('hidden');
-                        $('#detail_foto_ktp_empty').removeClass('hidden');
+                        $('#detail_foto_ktp').attr('src', '').addClass('hidden');
+                        $('#no_ktp_placeholder').removeClass('hidden');
                     }
 
                     const fotoRumah = $btn.data('foto-rumah');
                     if (fotoRumah) {
                         $('#detail_foto_rumah').attr('src', fotoRumah).removeClass('hidden');
-                        $('#detail_foto_rumah_empty').addClass('hidden');
+                        $('#no_rumah_placeholder').addClass('hidden');
                     } else {
-                        $('#detail_foto_rumah').addClass('hidden');
-                        $('#detail_foto_rumah_empty').removeClass('hidden');
+                        $('#detail_foto_rumah').attr('src', '').addClass('hidden');
+                        $('#no_rumah_placeholder').removeClass('hidden');
                     }
                 }
 
@@ -325,8 +426,8 @@
                         emptyTable: "Data tidak ditemukan",
                         zeroRecords: "Data tidak ditemukan",
                         paginate: {
-                            previous: 'Sebelumnya',
-                            next: 'Berikutnya'
+                            previous: '<i class="fa-solid fa-chevron-left"></i>',
+                            next: '<i class="fa-solid fa-chevron-right"></i>'
                         }
                     }
                 });
