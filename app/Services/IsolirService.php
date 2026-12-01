@@ -156,6 +156,7 @@ class IsolirService
     public function unIsolate(string $username): array
     {
         $pppoe = Pppoe::with('paket')->where('username', $username)->first();
+        $wasIsolated = (bool) ($pppoe && $pppoe->is_isolir);
         $targetGroup = $pppoe?->paket?->nama_paket;
 
         if (!$targetGroup) {
@@ -209,8 +210,8 @@ class IsolirService
 
         Cache::forget('mikrotik_pppoe_active');
 
-        // Kirim Notifikasi Push FCM & In-App ke Pelanggan bahwa layanan telah aktif kembali
-        if ($pppoe) {
+        // Kirim Notifikasi Push FCM & In-App ke Pelanggan bahwa layanan telah aktif kembali (hanya jika sebelumnya terisolir)
+        if ($pppoe && $wasIsolated) {
             try {
                 app(\App\Services\FcmService::class)->sendCustomerUnisolatedNotification($pppoe);
             } catch (\Throwable $e) {

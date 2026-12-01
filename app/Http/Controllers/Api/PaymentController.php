@@ -475,6 +475,23 @@ class PaymentController extends Controller
                 ]);
             }
 
+            if (in_array($xStatus, ['EXPIRED', 'FAILED'])) {
+                $prevXenditId = $invoice->xendit_invoice_id;
+                $invoice->update([
+                    'xendit_invoice_url' => null,
+                    'xendit_invoice_id'  => null,
+                ]);
+
+                if ($invoice->status !== 'paid' && \Illuminate\Support\Facades\Cache::add("fcm_inv_fail_{$invoice->id}_{$prevXenditId}", true, 3600)) {
+                    try {
+                        $reasonLabel = $xStatus === 'EXPIRED' ? 'Link pembayaran kedaluwarsa' : 'Transaksi pembayaran gagal';
+                        app(\App\Services\FcmService::class)->sendInvoiceFailedNotification($invoice, $reasonLabel);
+                    } catch (\Throwable $e) {
+                        Log::warning("Gagal kirim FCM Invoice Failed (#{$invoice->invoice_number}): " . $e->getMessage());
+                    }
+                }
+            }
+
             return response()->json([
                 'success' => true,
                 'status'  => strtolower($xStatus),

@@ -275,7 +275,7 @@ class InvoiceController extends Controller
             $invoiceData['catatan_penyesuaian'] = $catatanPenyesuaian;
         }
 
-        Invoice::create($invoiceData);
+        $newInvoice = Invoice::create($invoiceData);
 
         $pppoeUpdates = ['status_invoice' => 'belum_bayar'];
         if (Schema::hasColumn('pppoes', 'penyesuaian_tipe') && ($pppoe->penyesuaian_tipe ?? 'sekali') === 'sekali' && $penyesuaian != 0) {
@@ -283,6 +283,12 @@ class InvoiceController extends Controller
             $pppoeUpdates['keterangan_penyesuaian'] = null;
         }
         $pppoe->update($pppoeUpdates);
+
+        try {
+            app(\App\Services\FcmService::class)->sendInvoiceIssuedNotification($newInvoice);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning("Gagal kirim notifikasi FCM faktur baru (#{$newInvoice->invoice_number}): " . $e->getMessage());
+        }
 
         return redirect()->back()->with('success', 'Berhasil generate tagihan faktur untuk pelanggan ini.');
     }
@@ -543,7 +549,9 @@ class InvoiceController extends Controller
             $apiInstance = new \Xendit\Invoice\InvoiceApi();
             $res = $apiInstance->getInvoiceById($invoice->xendit_invoice_id);
 
-            if ($res['status'] === 'PAID' || $res['status'] === 'SETTLED') {
+            $xStatus = strtoupper($res['status'] ?? '');
+
+            if ($xStatus === 'PAID' || $xStatus === 'SETTLED') {
                 $channel = !empty($res['payment_channel']) ? strtoupper($res['payment_channel']) : (!empty($res['payment_method']) ? strtoupper($res['payment_method']) : 'ONLINE');
                 $payMethod = 'Xendit - ' . $channel;
 
@@ -553,6 +561,23 @@ class InvoiceController extends Controller
                     return response()->json(['status' => 'paid', 'message' => 'Pembayaran lunas terverifikasi via Xendit!']);
                 }
                 return redirect()->back()->with('success', 'Pembayaran lunas terverifikasi via Xendit!');
+            }
+
+            if (in_array($xStatus, ['EXPIRED', 'FAILED'])) {
+                $prevXenditId = $invoice->xendit_invoice_id;
+                $invoice->update([
+                    'xendit_invoice_url' => null,
+                    'xendit_invoice_id'  => null,
+                ]);
+
+                if ($invoice->status !== 'paid' && \Illuminate\Support\Facades\Cache::add("fcm_inv_fail_{$invoice->id}_{$prevXenditId}", true, 3600)) {
+                    try {
+                        $reasonLabel = $xStatus === 'EXPIRED' ? 'Link pembayaran kedaluwarsa' : 'Transaksi pembayaran gagal';
+                        app(\App\Services\FcmService::class)->sendInvoiceFailedNotification($invoice, $reasonLabel);
+                    } catch (\Throwable $e) {
+                        \Log::warning("Gagal kirim FCM Invoice Failed (#{$invoice->invoice_number}): " . $e->getMessage());
+                    }
+                }
             }
 
             if ($request->ajax() || $request->wantsJson()) {

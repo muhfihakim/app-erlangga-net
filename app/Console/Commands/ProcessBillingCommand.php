@@ -150,9 +150,9 @@ class ProcessBillingCommand extends Command
                         }
                         $pppoe->update($pppoeUpdates);
 
-                        // Kirim push notifikasi faktur baru / jatuh tempo
+                        // Kirim push notifikasi faktur baru terbit & catat ke /broadcasts
                         try {
-                            app(\App\Services\FcmService::class)->sendInvoiceDueReminder($newInvoice);
+                            app(\App\Services\FcmService::class)->sendInvoiceIssuedNotification($newInvoice);
                         } catch (\Throwable $e) {
                             Log::warning("Gagal kirim notifikasi FCM faktur baru ({$invoiceNumber}): " . $e->getMessage());
                         }

@@ -243,9 +243,25 @@ class IsolirController extends Controller
                 $apiInstance = new \Xendit\Invoice\InvoiceApi();
                 $res = $apiInstance->getInvoiceById($invoice->xendit_invoice_id);
 
-                if (isset($res['status']) && in_array(strtoupper($res['status']), ['PAID', 'SETTLED'])) {
+                $xStatus = strtoupper($res['status'] ?? '');
+                if (in_array($xStatus, ['PAID', 'SETTLED'])) {
                     $channel = !empty($res['payment_channel']) ? strtoupper($res['payment_channel']) : (!empty($res['payment_method']) ? strtoupper($res['payment_method']) : 'ONLINE');
                     $invoice->markAsPaid('Xendit - ' . $channel, $invoice->total, $invoice->xendit_invoice_id);
+                } elseif (in_array($xStatus, ['EXPIRED', 'FAILED'])) {
+                    $prevXenditId = $invoice->xendit_invoice_id;
+                    $invoice->update([
+                        'xendit_invoice_url' => null,
+                        'xendit_invoice_id'  => null,
+                    ]);
+
+                    if ($invoice->status !== 'paid' && \Illuminate\Support\Facades\Cache::add("fcm_inv_fail_{$invoice->id}_{$prevXenditId}", true, 3600)) {
+                        try {
+                            $reasonLabel = $xStatus === 'EXPIRED' ? 'Link pembayaran kedaluwarsa' : 'Transaksi pembayaran gagal';
+                            app(\App\Services\FcmService::class)->sendInvoiceFailedNotification($invoice, $reasonLabel);
+                        } catch (\Throwable $e) {
+                            Log::warning("Gagal kirim FCM Invoice Failed (#{$invoice->invoice_number}): " . $e->getMessage());
+                        }
+                    }
                 }
             } catch (\Throwable $e) {
                 // Silently log

@@ -797,6 +797,17 @@ class CustomerController extends Controller
                                 'status' => 'success',
                             ]);
                         }
+
+                        try {
+                            $fcm = app(\App\Services\FcmService::class);
+                            if ($isPaid) {
+                                $fcm->sendInvoicePaidNotification($invoice);
+                            } else {
+                                $fcm->sendInvoiceIssuedNotification($invoice);
+                            }
+                        } catch (\Throwable $e) {
+                            Log::warning("Gagal kirim FCM invoice aktivasi (#{$invoice->invoice_number}): " . $e->getMessage());
+                        }
                     }
                 } elseif ($isPaid && $invoice->status !== 'paid') {
                     $invoice->update([
@@ -810,6 +821,12 @@ class CustomerController extends Controller
                         'payment_date' => now(),
                         'status' => 'success',
                     ]);
+
+                    try {
+                        app(\App\Services\FcmService::class)->sendInvoicePaidNotification($invoice);
+                    } catch (\Throwable $e) {
+                        Log::warning("Gagal kirim FCM invoice aktivasi lunas (#{$invoice->invoice_number}): " . $e->getMessage());
+                    }
                 }
             } catch (\Throwable $e) {
                 Log::warning("Invoice generation error on Customer Activation: " . $e->getMessage());

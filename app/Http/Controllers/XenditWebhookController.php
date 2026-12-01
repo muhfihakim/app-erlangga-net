@@ -121,12 +121,23 @@ class XenditWebhookController extends Controller
                     'trace' => $e->getTraceAsString()
                 ]);
             }
-        } elseif ($status === 'EXPIRED') {
+        } elseif (in_array($status, ['EXPIRED', 'FAILED'])) {
+            $prevXenditId = $invoice->xendit_invoice_id ?: ($xenditId ?: 'webhook');
             $invoice->update([
                 'xendit_invoice_url' => null,
                 'xendit_invoice_id'  => null,
             ]);
-            Log::info("Xendit Webhook Expired: Invoice {$invoice->invoice_number} expired, reset xendit_invoice_url agar siap dibuat ulang saat checkout.");
+
+            if ($invoice->status !== 'paid' && \Illuminate\Support\Facades\Cache::add("fcm_inv_fail_{$invoice->id}_{$prevXenditId}", true, 3600)) {
+                try {
+                    $reasonLabel = $status === 'EXPIRED' ? 'Link pembayaran kedaluwarsa' : 'Transaksi pembayaran gagal';
+                    app(\App\Services\FcmService::class)->sendInvoiceFailedNotification($invoice, $reasonLabel);
+                } catch (\Throwable $e) {
+                    Log::warning("Gagal kirim FCM Invoice Failed (#{$invoice->invoice_number}): " . $e->getMessage());
+                }
+            }
+
+            Log::info("Xendit Webhook {$status}: Invoice {$invoice->invoice_number} ({$status}), reset xendit_invoice_url agar siap dibuat ulang saat checkout.");
         }
 
         return response()->json(['message' => 'Success', 'status' => $status]);

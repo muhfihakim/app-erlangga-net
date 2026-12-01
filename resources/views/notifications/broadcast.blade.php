@@ -31,9 +31,21 @@
             }
 
             .badge-billing {
+                background: #eff6ff;
+                color: #1d4ed8;
+                border: 1px solid #dbeafe;
+            }
+
+            .badge-payment {
                 background: #ecfdf5;
                 color: #047857;
                 border: 1px solid #d1fae5;
+            }
+
+            .badge-isolir {
+                background: #fff1f2;
+                color: #be123c;
+                border: 1px solid #ffe4e6;
             }
 
             .badge-general {
@@ -121,6 +133,8 @@
                     <option value="announcement">Pengumuman Resmi</option>
                     <option value="promo">Promo & Penawaran</option>
                     <option value="billing">Tagihan / Billing</option>
+                    <option value="payment">Pembayaran (Lunas / Gagal)</option>
+                    <option value="isolir">Status Isolir</option>
                     <option value="general">Informasi Umum</option>
                 </select>
             </div>
@@ -605,14 +619,17 @@
                 const badgeClass = item.type === 'maintenance' ? 'badge-maintenance' :
                                    item.type === 'announcement' ? 'badge-announcement' :
                                    item.type === 'promo' ? 'badge-promo' :
-                                   item.type === 'billing' ? 'badge-billing' : 'badge-general';
+                                   item.type === 'billing' ? 'badge-billing' :
+                                   item.type === 'payment' ? 'badge-payment' :
+                                   item.type === 'isolir' ? 'badge-isolir' : 'badge-general';
                 const badgeEl = document.getElementById('detail_type_badge');
                 badgeEl.className = 'badge-type ' + badgeClass;
                 badgeEl.textContent = item.type_label || item.type;
 
                 document.getElementById('detail_target').textContent = item.target_label || 'Semua Pelanggan';
                 document.getElementById('detail_time').textContent = item.created_at;
-                document.getElementById('detail_stats').textContent = `${item.total_sent} Terkirim (${item.total_targeted} Target)`;
+                const failedText = item.total_failed > 0 ? ` • ${item.total_failed} Gagal` : '';
+                document.getElementById('detail_stats').textContent = `${item.total_sent} Terkirim (${item.total_targeted} Target)${failedText}`;
                 document.getElementById('detail_creator').textContent = item.creator || 'Sistem';
 
                 openCustomModal('detailBroadcastModal');

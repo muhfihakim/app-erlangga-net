@@ -60,6 +60,8 @@ class BroadcastNotificationController extends Controller
                         'announcement' => 'badge-announcement',
                         'promo' => 'badge-promo',
                         'billing' => 'badge-billing',
+                        'payment' => 'badge-payment',
+                        'isolir' => 'badge-isolir',
                         default => 'badge-general',
                     };
                     $typeLabel = match ($b->type) {
@@ -67,6 +69,8 @@ class BroadcastNotificationController extends Controller
                         'announcement' => 'Pengumuman',
                         'promo' => 'Promo',
                         'billing' => 'Tagihan',
+                        'payment' => 'Pembayaran',
+                        'isolir' => 'Isolir',
                         default => 'Umum',
                     };
                     $typeIcon = match ($b->type) {
@@ -74,6 +78,8 @@ class BroadcastNotificationController extends Controller
                         'announcement' => 'fa-bullhorn',
                         'promo' => 'fa-gift',
                         'billing' => 'fa-file-invoice-dollar',
+                        'payment' => 'fa-receipt',
+                        'isolir' => 'fa-ban',
                         default => 'fa-bell',
                     };
                     return '<span class="badge-type ' . $badgeClass . '"><i class="fa-solid ' . $typeIcon . '"></i> ' . $typeLabel . '</span>';
@@ -99,7 +105,10 @@ class BroadcastNotificationController extends Controller
                     return '<span class="inline-flex items-center gap-1.5 text-xs text-slate-700 font-medium"><i class="fa-solid ' . $icon . ' text-[11px]"></i> ' . e($label) . '</span>';
                 })
                 ->addColumn('status_fcm', function ($b) {
-                    return '<div class="inline-flex items-center gap-1.5 justify-center"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100" title="Push FCM Berhasil Dikirim"><i class="fa-solid fa-paper-plane text-[9px]"></i> ' . $b->total_sent . '</span><span class="text-slate-300">/</span><span class="text-slate-600 text-[11px] font-semibold" title="Total Target">' . $b->total_targeted . '</span></div>';
+                    $failedBadge = $b->total_failed > 0
+                        ? '<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-600 border border-rose-100" title="Push FCM Gagal"><i class="fa-solid fa-xmark text-[9px]"></i> ' . $b->total_failed . '</span>'
+                        : '';
+                    return '<div class="inline-flex items-center gap-1.5 justify-center"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100" title="Push FCM Berhasil Dikirim"><i class="fa-solid fa-paper-plane text-[9px]"></i> ' . $b->total_sent . '</span><span class="text-slate-300">/</span><span class="text-slate-600 text-[11px] font-semibold" title="Total Target">' . $b->total_targeted . '</span>' . $failedBadge . '</div>';
                 })
                 ->addColumn('creator', function ($b) {
                     return '<span class="text-xs text-slate-600 font-medium whitespace-nowrap">' . e($b->creator->name ?? 'Sistem') . '</span>';
@@ -116,6 +125,8 @@ class BroadcastNotificationController extends Controller
                         'announcement' => 'Pengumuman',
                         'promo' => 'Promo',
                         'billing' => 'Tagihan',
+                        'payment' => 'Pembayaran',
+                        'isolir' => 'Isolir',
                         default => 'Umum',
                     };
 

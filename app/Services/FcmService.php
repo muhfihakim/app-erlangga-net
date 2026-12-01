@@ -252,10 +252,38 @@ class FcmService
     }
 
     /**
-     * Kirim notifikasi ke pelanggan (simpan ke database dan kirim push FCM jika ada token).
+     * Kirim notifikasi ke pelanggan (simpan ke database, kirim push FCM jika ada token,
+     * dan opsional catat ke log riwayat /broadcasts).
      */
-    public function sendToCustomer(Customer $customer, string $title, string $body, array $data = [], string $type = 'general'): array
-    {
+    public function sendToCustomer(
+        Customer $customer,
+        string $title,
+        string $body,
+        array $data = [],
+        string $type = 'general',
+        bool $logToBroadcast = false
+    ): array {
+        $broadcast = null;
+        if ($logToBroadcast) {
+            try {
+                $createdBy = (auth()->check() && auth()->user() instanceof \App\Models\User) ? auth()->id() : null;
+                $broadcast = BroadcastNotification::create([
+                    'title'          => $title,
+                    'body'           => $body,
+                    'type'           => $type,
+                    'target_type'    => 'customer',
+                    'target_id'      => $customer->id,
+                    'total_targeted' => 1,
+                    'total_sent'     => 0,
+                    'total_failed'   => 0,
+                    'created_by'     => $createdBy,
+                ]);
+                $data['broadcast_id'] = $broadcast->id;
+            } catch (\Throwable $e) {
+                Log::warning("Gagal membuat log BroadcastNotification untuk customer #{$customer->id}: " . $e->getMessage());
+            }
+        }
+
         // 1. Simpan selalu ke tabel customer_notifications (agar muncul di in-app notification list mobile)
         $notif = CustomerNotification::create([
             'customer_id' => $customer->id,
@@ -267,71 +295,168 @@ class FcmService
         ]);
 
         $pushResult = ['success' => false, 'message' => 'Pelanggan belum menghubungkan perangkat/token FCM.'];
+        $hasToken = !empty(trim((string) $customer->fcm_token));
 
         // 2. Kirim push notification ke perangkat mobile pelanggan jika token_fcm tersedia
-        if (!empty($customer->fcm_token)) {
+        if ($hasToken) {
             $pushResult = $this->sendToToken($customer->fcm_token, $title, $body, array_merge($data, [
                 'notification_id' => $notif->id,
                 'type'            => $type,
             ]));
         }
 
+        if ($broadcast) {
+            try {
+                $broadcast->update([
+                    'total_sent'   => !empty($pushResult['success']) ? 1 : 0,
+                    'total_failed' => ($hasToken && empty($pushResult['success'])) ? 1 : 0,
+                ]);
+            } catch (\Throwable $e) {
+                Log::warning("Gagal memperbarui status kirim BroadcastNotification #{$broadcast->id}: " . $e->getMessage());
+            }
+        }
+
         return [
             'notification_id' => $notif->id,
+            'broadcast_id'    => $broadcast?->id,
             'push_sent'       => $pushResult['success'],
             'push_result'     => $pushResult,
         ];
     }
 
     /**
-     * Kirim notifikasi pengingat faktur jatuh tempo.
+     * Resolusi model Customer dari relasi Invoice -> PPPoE -> Customer / PreOrder.
      */
-    public function sendInvoiceDueReminder(Invoice $invoice): array
+    protected function resolveCustomerFromInvoice(Invoice $invoice): ?Customer
     {
-        $invoice->load(['pppoe.customer', 'pppoe.paket']);
-        $customer = $invoice->pppoe?->customer;
+        $invoice->loadMissing(['pppoe.customer', 'pppoe.paket']);
+        $pppoe = $invoice->pppoe;
+        if (!$pppoe) {
+            return null;
+        }
+
+        if ($pppoe->customer) {
+            return $pppoe->customer;
+        }
+
+        if (!empty($pppoe->pre_order_id)) {
+            return Customer::where('pre_order_id', $pppoe->pre_order_id)->first();
+        }
+
+        return null;
+    }
+
+    /**
+     * Kirim notifikasi faktur/tagihan baru terbit (dicatat di /broadcasts).
+     */
+    public function sendInvoiceIssuedNotification(Invoice $invoice): array
+    {
+        $customer = $this->resolveCustomerFromInvoice($invoice);
 
         if (!$customer) {
             return ['success' => false, 'message' => 'Pelanggan tidak ditemukan untuk faktur ini.'];
         }
 
+        Carbon::setLocale('id');
         $dueDate = $invoice->due_date ? Carbon::parse($invoice->due_date)->translatedFormat('d F Y') : 'segera';
-        $totalFormatted = 'Rp ' . number_format($invoice->total, 0, ',', '.');
+        $periodLabel = $invoice->formatted_billing_period ?: '-';
+        $totalFormatted = 'Rp ' . number_format((float) $invoice->total, 0, ',', '.');
+
+        $title = 'Tagihan Internet Terbit';
+        $body = "Tagihan baru #{$invoice->invoice_number} (Periode {$periodLabel}) sebesar {$totalFormatted} telah terbit dengan jatuh tempo {$dueDate}. Segera lakukan pembayaran agar layanan internet Anda tetap aktif.";
+
+        return $this->sendToCustomer($customer, $title, $body, [
+            'type'           => 'billing',
+            'event'          => 'invoice_issued',
+            'invoice_id'     => $invoice->id,
+            'invoice_number' => $invoice->invoice_number,
+            'due_date'       => $invoice->due_date ? Carbon::parse($invoice->due_date)->format('Y-m-d') : null,
+            'total'          => $invoice->total,
+            'action_url'     => '/riwayat',
+        ], 'billing', true);
+    }
+
+    /**
+     * Kirim notifikasi pengingat faktur jatuh tempo (dicatat di /broadcasts).
+     */
+    public function sendInvoiceDueReminder(Invoice $invoice): array
+    {
+        $customer = $this->resolveCustomerFromInvoice($invoice);
+
+        if (!$customer) {
+            return ['success' => false, 'message' => 'Pelanggan tidak ditemukan untuk faktur ini.'];
+        }
+
+        Carbon::setLocale('id');
+        $dueDate = $invoice->due_date ? Carbon::parse($invoice->due_date)->translatedFormat('d F Y') : 'segera';
+        $totalFormatted = 'Rp ' . number_format((float) $invoice->total, 0, ',', '.');
 
         $title = 'Tagihan Internet Jatuh Tempo';
         $body = "Tagihan #{$invoice->invoice_number} sebesar {$totalFormatted} jatuh tempo pada {$dueDate}. Mohon lakukan pembayaran untuk kelancaran akses internet Anda.";
 
         return $this->sendToCustomer($customer, $title, $body, [
-            'type'        => 'billing',
-            'invoice_id'  => $invoice->id,
-            'due_date'    => $invoice->due_date ? Carbon::parse($invoice->due_date)->format('Y-m-d') : null,
-            'total'       => $invoice->total,
-            'action_url'  => '/riwayat',
-        ], 'billing');
+            'type'           => 'billing',
+            'event'          => 'invoice_due',
+            'invoice_id'     => $invoice->id,
+            'invoice_number' => $invoice->invoice_number,
+            'due_date'       => $invoice->due_date ? Carbon::parse($invoice->due_date)->format('Y-m-d') : null,
+            'total'          => $invoice->total,
+            'action_url'     => '/riwayat',
+        ], 'billing', true);
     }
 
     /**
-     * Kirim notifikasi konfirmasi pembayaran berhasil / lunas.
+     * Kirim notifikasi konfirmasi pembayaran berhasil / lunas (dicatat di /broadcasts).
      */
     public function sendInvoicePaidNotification(Invoice $invoice): array
     {
-        $invoice->load(['pppoe.customer']);
-        $customer = $invoice->pppoe?->customer;
+        $customer = $this->resolveCustomerFromInvoice($invoice);
 
         if (!$customer) {
             return ['success' => false, 'message' => 'Pelanggan tidak ditemukan untuk faktur ini.'];
         }
 
-        $totalFormatted = 'Rp ' . number_format($invoice->total, 0, ',', '.');
-        $title = 'Pembayaran Berhasil Diterima';
-        $body = "Terima kasih! Pembayaran tagihan #{$invoice->invoice_number} sebesar {$totalFormatted} telah berhasil diverifikasi. Layanan internet Anda aktif.";
+        $totalFormatted = 'Rp ' . number_format((float) $invoice->total, 0, ',', '.');
+        $methodText = !empty($invoice->payment_method) ? " via {$invoice->payment_method}" : "";
+        $title = 'Pembayaran Berhasil / Tagihan Lunas';
+        $body = "Terima kasih! Pembayaran tagihan #{$invoice->invoice_number} sebesar {$totalFormatted}{$methodText} telah berhasil diverifikasi dan lunas. Layanan internet Anda aktif.";
 
         return $this->sendToCustomer($customer, $title, $body, [
-            'type'        => 'payment',
-            'invoice_id'  => $invoice->id,
-            'total'       => $invoice->total,
-            'action_url'  => '/riwayat',
-        ], 'payment');
+            'type'           => 'payment',
+            'event'          => 'invoice_paid',
+            'invoice_id'     => $invoice->id,
+            'invoice_number' => $invoice->invoice_number,
+            'payment_method' => $invoice->payment_method,
+            'total'          => $invoice->total,
+            'action_url'     => '/riwayat',
+        ], 'payment', true);
+    }
+
+    /**
+     * Kirim notifikasi pembayaran tagihan gagal / kedaluwarsa (dicatat di /broadcasts).
+     */
+    public function sendInvoiceFailedNotification(Invoice $invoice, string $reason = ''): array
+    {
+        $customer = $this->resolveCustomerFromInvoice($invoice);
+
+        if (!$customer) {
+            return ['success' => false, 'message' => 'Pelanggan tidak ditemukan untuk faktur ini.'];
+        }
+
+        $totalFormatted = 'Rp ' . number_format((float) $invoice->total, 0, ',', '.');
+        $reasonSuffix = trim($reason) !== '' ? ' (' . trim($reason) . ')' : '';
+        $title = 'Pembayaran Tagihan Gagal';
+        $body = "Pembayaran tagihan #{$invoice->invoice_number} sebesar {$totalFormatted} belum berhasil / kedaluwarsa{$reasonSuffix}. Silakan lakukan pembayaran ulang agar layanan internet Anda tetap berjalan lancar.";
+
+        return $this->sendToCustomer($customer, $title, $body, [
+            'type'           => 'payment',
+            'event'          => 'invoice_failed',
+            'invoice_id'     => $invoice->id,
+            'invoice_number' => $invoice->invoice_number,
+            'reason'         => $reason,
+            'total'          => $invoice->total,
+            'action_url'     => '/riwayat',
+        ], 'payment', true);
     }
 
     /**

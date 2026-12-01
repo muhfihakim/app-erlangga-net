@@ -342,6 +342,17 @@ class PppoeAccountController extends Controller
                         'status' => 'success',
                     ]);
                 }
+
+                try {
+                    $fcm = app(\App\Services\FcmService::class);
+                    if ($isPaid) {
+                        $fcm->sendInvoicePaidNotification($invoice);
+                    } else {
+                        $fcm->sendInvoiceIssuedNotification($invoice);
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning("Gagal kirim FCM PPPoE invoice (#{$invoice->invoice_number}): " . $e->getMessage());
+                }
             }
         }
 

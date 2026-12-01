@@ -35,12 +35,27 @@ Route::get('/payment/success', function (\Illuminate\Http\Request $request) {
 })->name('payment.success');
 
 Route::get('/payment/failure', function (\Illuminate\Http\Request $request) {
+    $invoiceId = $request->query('invoice_id');
+    if ($invoiceId && is_numeric($invoiceId)) {
+        try {
+            $invoice = \App\Models\Invoice::find((int) $invoiceId);
+            if ($invoice && $invoice->status !== 'paid') {
+                $cacheKey = 'fcm_inv_fail_' . $invoice->id . '_' . ($invoice->xendit_invoice_id ?: 'web');
+                if (\Illuminate\Support\Facades\Cache::add($cacheKey, true, 600)) {
+                    app(\App\Services\FcmService::class)->sendInvoiceFailedNotification($invoice, 'Pembayaran dibatalkan atau gagal di gateway');
+                }
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Gagal kirim FCM /payment/failure: ' . $e->getMessage());
+        }
+    }
+
     return view('payments.finish', [
         'isSuccess' => false,
         'status'    => 'failed',
         'title'     => 'Pembayaran Belum Berhasil',
         'message'   => 'Sesi pembayaran telah berakhir, dibatalkan, atau gagal diproses.',
-        'invoiceId' => $request->query('invoice_id'),
+        'invoiceId' => $invoiceId,
     ]);
 })->name('payment.failure');
 
