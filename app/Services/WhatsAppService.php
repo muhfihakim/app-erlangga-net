@@ -265,6 +265,17 @@ class WhatsAppService
     }
 
     /**
+     * Cek apakah API Gateway WhatsApp sudah dikonfigurasi
+     */
+    public static function isConfigured(): bool
+    {
+        $apiUrl = trim(Setting::get('whatsapp_api_url', env('WHATSAPP_API_URL', 'https://chat.api.co.id/api/v1/public/messages/send')));
+        $apiKey = trim(Setting::get('whatsapp_api_key', env('WHATSAPP_API_KEY', '')));
+
+        return !empty($apiUrl) && !empty($apiKey);
+    }
+
+    /**
      * Format rincian tagihan invoice resmi untuk WhatsApp
      */
     public static function formatInvoiceText(Invoice $invoice): string
@@ -313,6 +324,66 @@ class WhatsAppService
         }
 
         $text .= "Mohon melakukan pembayaran sebelum tanggal jatuh tempo. Abaikan pesan ini jika Anda telah menyelesaikan pembayaran.\n\n";
+        $text .= "Terima kasih,\n*Erlangga Net*";
+
+        return $text;
+    }
+
+    /**
+     * Format pesan pengingat jatuh tempo otomatis (H-3 / H-1 / Hari-H) untuk WhatsApp
+     */
+    public static function formatInvoiceReminderText(Invoice $invoice, int $daysBefore = 1): string
+    {
+        $invoice->loadMissing(['pppoe.preOrder', 'pppoe.customer', 'pppoe.paket']);
+
+        $pppoe = $invoice->pppoe;
+        $customer = $pppoe ? $pppoe->customer : null;
+        $preOrder = $pppoe ? $pppoe->preOrder : null;
+        $customerName = $customer->nama_lengkap ?? ($preOrder->nama_lengkap ?? ($pppoe->username ?? 'Pelanggan'));
+        $namaPaket = $pppoe && $pppoe->paket ? $pppoe->paket->nama_paket : 'Internet';
+        $totalFormatted = number_format((float) $invoice->total, 0, ',', '.');
+        Carbon::setLocale('id');
+        $dueDate = $invoice->due_date ? Carbon::parse($invoice->due_date)->translatedFormat('d F Y') : '-';
+        $periode = $invoice->formatted_billing_period ?: Carbon::parse($invoice->created_at)->translatedFormat('F Y');
+
+        if ($daysBefore <= 0) {
+            $header = "*PENGINGAT JATUH TEMPO HARI INI - ERLANGGA NET*";
+            $intro = "Kami mengingatkan bahwa tagihan layanan internet Anda jatuh tempo *HARI INI ({$dueDate})*:";
+        } elseif ($daysBefore === 1) {
+            $header = "*PENGINGAT JATUH TEMPO (H-1) - ERLANGGA NET*";
+            $intro = "Kami mengingatkan bahwa tagihan layanan internet Anda akan jatuh tempo *BESOK ({$dueDate})*:";
+        } else {
+            $header = "*PENGINGAT TAGIHAN INTERNET (H-{$daysBefore}) - ERLANGGA NET*";
+            $intro = "Kami mengingatkan bahwa tagihan layanan internet Anda akan jatuh tempo dalam *{$daysBefore} hari ({$dueDate})*:";
+        }
+
+        $text = "{$header}\n";
+        $text .= "--------------------------------------\n";
+        $text .= "Yth. Bpk/Ibu *{$customerName}*,\n\n";
+        $text .= "{$intro}\n";
+        $text .= "• No. Invoice : `{$invoice->invoice_number}`\n";
+        $text .= "• ID Pelanggan: `{$pppoe->username}`\n";
+        $text .= "• Paket       : {$namaPaket}\n";
+        $text .= "• Periode     : {$periode}\n";
+        $text .= "• Total       : *Rp {$totalFormatted}*\n";
+        $text .= "• Jatuh Tempo : *{$dueDate}*\n\n";
+
+        $bankAccounts = BankAccount::orderBy('is_default', 'desc')->get();
+        if ($bankAccounts->isNotEmpty()) {
+            $text .= "*Pembayaran Transfer Bank:*\n";
+            foreach ($bankAccounts as $bank) {
+                $holder = $bank->account_holder_name ?: 'Erlangga Net';
+                $text .= "• {$bank->bank_name}: `{$bank->account_number}` a/n {$holder}\n";
+            }
+            $text .= "\n";
+        }
+
+        if (!empty($invoice->xendit_invoice_url)) {
+            $text .= "*Pembayaran Online (QRIS / Virtual Account):*\n";
+            $text .= "{$invoice->xendit_invoice_url}\n\n";
+        }
+
+        $text .= "Mohon segera lakukan pembayaran sebelum tanggal jatuh tempo untuk menghindari isolir otomatis. Abaikan pesan ini jika Anda telah membayar.\n\n";
         $text .= "Terima kasih,\n*Erlangga Net*";
 
         return $text;

@@ -379,7 +379,7 @@ class FcmService
     /**
      * Kirim notifikasi pengingat faktur jatuh tempo (dicatat di /broadcasts).
      */
-    public function sendInvoiceDueReminder(Invoice $invoice): array
+    public function sendInvoiceDueReminder(Invoice $invoice, ?int $daysBefore = null): array
     {
         $customer = $this->resolveCustomerFromInvoice($invoice);
 
@@ -391,12 +391,24 @@ class FcmService
         $dueDate = $invoice->due_date ? Carbon::parse($invoice->due_date)->translatedFormat('d F Y') : 'segera';
         $totalFormatted = 'Rp ' . number_format((float) $invoice->total, 0, ',', '.');
 
-        $title = 'Tagihan Internet Jatuh Tempo';
-        $body = "Tagihan #{$invoice->invoice_number} sebesar {$totalFormatted} jatuh tempo pada {$dueDate}. Mohon lakukan pembayaran untuk kelancaran akses internet Anda.";
+        if ($daysBefore === 0) {
+            $title = 'Tagihan Jatuh Tempo Hari Ini';
+            $body = "Tagihan #{$invoice->invoice_number} sebesar {$totalFormatted} jatuh tempo HARI INI ({$dueDate}). Segera lakukan pembayaran agar layanan internet Anda tetap aktif.";
+        } elseif ($daysBefore === 1) {
+            $title = 'Pengingat Tagihan (H-1 Jatuh Tempo)';
+            $body = "Tagihan #{$invoice->invoice_number} sebesar {$totalFormatted} akan jatuh tempo BESOK ({$dueDate}). Mohon lakukan pembayaran agar koneksi internet Anda tetap lancar.";
+        } elseif ($daysBefore !== null && $daysBefore > 1) {
+            $title = "Pengingat Tagihan (H-{$daysBefore} Jatuh Tempo)";
+            $body = "Tagihan #{$invoice->invoice_number} sebesar {$totalFormatted} akan jatuh tempo dalam {$daysBefore} hari ({$dueDate}). Mohon lakukan pembayaran sebelum jatuh tempo.";
+        } else {
+            $title = 'Tagihan Internet Jatuh Tempo';
+            $body = "Tagihan #{$invoice->invoice_number} sebesar {$totalFormatted} jatuh tempo pada {$dueDate}. Mohon lakukan pembayaran untuk kelancaran akses internet Anda.";
+        }
 
         return $this->sendToCustomer($customer, $title, $body, [
             'type'           => 'billing',
             'event'          => 'invoice_due',
+            'reminder_days'  => $daysBefore,
             'invoice_id'     => $invoice->id,
             'invoice_number' => $invoice->invoice_number,
             'due_date'       => $invoice->due_date ? Carbon::parse($invoice->due_date)->format('Y-m-d') : null,

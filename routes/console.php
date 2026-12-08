@@ -26,3 +26,6 @@ Schedule::command('billing:process --only-isolir')->dailyAt('12:00')->withoutOve
 
 // 3. Pemeriksaan otomatis pelanggan isolir 3 bulan tanpa pembayaran -> Non-Aktif (setiap hari jam 01:00)
 Schedule::command('customer:check-overdue-isolir')->dailyAt('01:00')->withoutOverlapping();
+
+// 4. Pengingat tagihan otomatis H-3 & H-1 jatuh tempo via WhatsApp & FCM Push (setiap pagi jam 08:30 WIB)
+Schedule::command('billing:send-due-reminders')->dailyAt('08:30')->withoutOverlapping();
