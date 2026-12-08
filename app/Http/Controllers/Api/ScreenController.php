@@ -15,6 +15,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\URL;
 
 /**
  * ScreenController (Backend-For-Frontend / Screen-Oriented API)
@@ -86,20 +87,21 @@ class ScreenController extends Controller
             ];
         })->values();
 
-        // 2. Data Tagihan & Faktur Berjalan
+        // 2. Data Tagihan & Faktur Berjalan (prioritaskan invoice terbaru)
         $unpaidInvoices = collect();
         if ($pppoe) {
             $unpaidInvoices = Invoice::where('pppoe_id', $pppoe->id)
                 ->where('status', 'unpaid')
-                ->orderBy('due_date', 'asc')
+                ->orderBy('due_date', 'desc')
+                ->orderBy('id', 'desc')
                 ->get();
         }
 
         $unpaidCount = $unpaidInvoices->count();
         $hasUnpaidBill = $unpaidCount > 0;
-        $totalTunggakan = (float) $unpaidInvoices->sum('total');
-        $earliestUnpaid = $unpaidInvoices->first();
-        $isEarliestExpired = $earliestUnpaid ? $earliestUnpaid->isExpired() : false;
+        $latestUnpaid = $unpaidInvoices->first();
+        $totalTunggakan = $latestUnpaid ? (float) $latestUnpaid->total : 0.0;
+        $isLatestExpired = $latestUnpaid ? $latestUnpaid->isExpired() : false;
 
         // Status invoice dihitung langsung dari ada/tidaknya tagihan yang belum terbayar di database invoices
         $statusInvoice = $hasUnpaidBill ? 'belum_bayar' : 'terbayar';
@@ -117,10 +119,10 @@ class ScreenController extends Controller
         $dueDateStr = null;
         $periodeStr = 'Tagihan ' . now()->translatedFormat('F Y');
 
-        if ($earliestUnpaid) {
-            $dueDateStr = $earliestUnpaid->due_date ? Carbon::parse($earliestUnpaid->due_date)->format('Y-m-d') : null;
-            if ($earliestUnpaid->due_date) {
-                $periodeStr = 'Tagihan ' . Carbon::parse($earliestUnpaid->due_date)->translatedFormat('F Y');
+        if ($latestUnpaid) {
+            $dueDateStr = $latestUnpaid->due_date ? Carbon::parse($latestUnpaid->due_date)->format('Y-m-d') : null;
+            if ($latestUnpaid->due_date) {
+                $periodeStr = 'Tagihan ' . Carbon::parse($latestUnpaid->due_date)->translatedFormat('F Y');
             }
         } elseif ($pppoe?->tanggal_aktif) {
             $dt = Carbon::parse($pppoe->tanggal_aktif);
@@ -178,7 +180,7 @@ class ScreenController extends Controller
 
         // 4. Status Akun Pelanggan (aktif / isolir / non_aktif) & Deskripsi Penonaktifan
         $isIsolir = (bool) ($pppoe && $pppoe->is_isolir);
-        if ($hasUnpaidBill && $isEarliestExpired) {
+        if ($hasUnpaidBill && $isLatestExpired) {
             $isIsolir = true;
         }
 
@@ -255,20 +257,20 @@ class ScreenController extends Controller
                 'status_akun'           => $statusAkun,
                 'deskripsi'             => $deskripsi,
                 'status_invoice'        => $statusInvoice,
-                'status'                => $hasUnpaidBill ? ($isEarliestExpired ? 'expired' : ($earliestUnpaid?->status ?? 'unpaid')) : 'paid',
-                'status_badge'          => $hasUnpaidBill ? ($isEarliestExpired ? 'Kedaluwarsa' : 'Belum Bayar') : 'Lunas',
-                'is_expired'            => $isEarliestExpired,
+                'status'                => $hasUnpaidBill ? ($isLatestExpired ? 'expired' : ($latestUnpaid?->status ?? 'unpaid')) : 'paid',
+                'status_badge'          => $hasUnpaidBill ? ($isLatestExpired ? 'Kedaluwarsa' : 'Belum Bayar') : 'Lunas',
+                'is_expired'            => $isLatestExpired,
                 'has_unpaid_bill'       => $hasUnpaidBill,
                 'unpaid_invoices_count' => $unpaidCount,
                 'total_harga'           => $hasUnpaidBill ? $totalTunggakan : $totalHargaPaket,
-                'external_id'           => (string) ($earliestUnpaid?->invoice_number ?? ''),
-                'invoice_id'            => $earliestUnpaid?->id ?? 0,
+                'external_id'           => (string) ($latestUnpaid?->invoice_number ?? ''),
+                'invoice_id'            => $latestUnpaid?->id ?? 0,
                 'periode'               => (string) ($periodeStr ?? ''),
                 'due_date'              => (string) ($dueDateStr ?? ''),
-                'penyesuaian'           => (float) ($earliestUnpaid?->penyesuaian ?? 0),
-                'catatan_penyesuaian'   => (string) ($earliestUnpaid?->catatan_penyesuaian ?? ''),
-                'invoice_url'           => ($earliestUnpaid && !$isEarliestExpired) ? (string) ($earliestUnpaid->xendit_invoice_url ?? '') : '',
-                'invoice_export'        => $earliestUnpaid?->id ? (string) url('/api/invoices/' . $earliestUnpaid->id . '/export.pdf') : '',
+                'penyesuaian'           => (float) ($latestUnpaid?->penyesuaian ?? 0),
+                'catatan_penyesuaian'   => (string) ($latestUnpaid?->catatan_penyesuaian ?? ''),
+                'invoice_url'           => ($latestUnpaid && !$isLatestExpired) ? (string) ($latestUnpaid->xendit_invoice_url ?? '') : '',
+                'invoice_export'        => $latestUnpaid?->id ? URL::temporarySignedRoute('api.invoices.export_pdf', now()->addDays(7), ['invoice' => $latestUnpaid->id]) : '',
             ],
         ];
 
@@ -347,7 +349,7 @@ class ScreenController extends Controller
             $isExpired = $inv->isExpired();
             $statusInvoice = ($inv->status === 'paid') ? 'paid' : ($isExpired ? 'expired' : 'unpaid');
             $statusBadge = ($inv->status === 'paid') ? 'Lunas' : ($isExpired ? 'Kedaluwarsa' : 'Belum Bayar');
-            $exportUrl = $inv->id ? (string) url('/api/invoices/' . $inv->id . '/export.pdf') : '';
+            $exportUrl = $inv->id ? URL::temporarySignedRoute('api.invoices.export_pdf', now()->addDays(7), ['invoice' => $inv->id]) : '';
 
             return [
                 'id'               => $inv->id,

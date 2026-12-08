@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Pppoe;
 use App\Models\Radreply;
@@ -59,6 +60,19 @@ class ProcessBillingCommand extends Command
         $newlyIsolatedCount = 0;
         $alreadyIsolatedCount = 0;
 
+        // Kumpulan pelanggan yang sudah dinonaktifkan (soft-delete / non_aktif) agar tidak ditagih atau di-isolir ulang
+        $nonAktifCustomers = Customer::withTrashed()
+            ->where(function ($q) {
+                $q->whereNotNull('deleted_at')
+                  ->orWhere('status_pelanggan', 'non_aktif');
+            })
+            ->get(['pre_order_id', 'pppoe_username']);
+        $nonAktifUsernames = $nonAktifCustomers->pluck('pppoe_username')->filter()->flip()->all();
+        $nonAktifPoIds = $nonAktifCustomers->pluck('pre_order_id')->filter()->flip()->all();
+        $isCustomerNonAktif = static fn (Pppoe $p): bool =>
+            ($p->username && isset($nonAktifUsernames[$p->username]))
+            || ($p->pre_order_id && isset($nonAktifPoIds[$p->pre_order_id]));
+
         // [1/2] Generate monthly invoices
         if (!$onlyIsolir) {
             $this->info("\n[1/2] Memeriksa akun untuk penerbitan faktur...");
@@ -66,7 +80,7 @@ class ProcessBillingCommand extends Command
             $pppoeAccounts = Pppoe::with('paket', 'invoices')->get();
 
             foreach ($pppoeAccounts as $pppoe) {
-                if (!$pppoe->paket || !$pppoe->generate_invoice || $pppoe->status_invoice === 'non_billing') {
+                if (!$pppoe->paket || !$pppoe->generate_invoice || $pppoe->status_invoice === 'non_billing' || $isCustomerNonAktif($pppoe)) {
                     continue;
                 }
 
@@ -77,13 +91,12 @@ class ProcessBillingCommand extends Command
 
                 if ($tipe === 'prepaid') {
                     $tanggalAktif = $pppoe->tanggal_aktif ? Carbon::parse($pppoe->tanggal_aktif) : now();
-                    if ($isForce || $tanggalAktif->diffInDays(now(), false) >= -7) {
+                    if ($isForce || $pppoe->is_isolir || $tanggalAktif->diffInDays(now(), false) >= -7) {
                         // Pastikan jatuh tempo selalu minimal 7 hari ke depan
                         $dueDate = ($tanggalAktif->isFuture() && $tanggalAktif->diffInDays(now()) >= 7) ? $tanggalAktif : now()->addDays(7);
                         $billingPeriod = $dueDate->format('Y-m');
 
-                        $hasUnpaid = $pppoe->invoices->where('status', 'unpaid')->isNotEmpty();
-                        // Cegah looping faktur ganda: periksa billing_period atau jeda 20 hari
+                        // Cegah faktur ganda pada periode yang sama, namun tetap terbitkan tagihan bulan baru meski bulan lalu masih isolir
                         $hasRecentInvoice = $pppoe->invoices->filter(function ($inv) use ($billingPeriod) {
                             if (!empty($inv->billing_period)) {
                                 return $inv->billing_period === $billingPeriod;
@@ -91,8 +104,7 @@ class ProcessBillingCommand extends Command
                             return Carbon::parse($inv->created_at)->diffInDays(now()) < 20;
                         })->isNotEmpty();
 
-                        // Tidak pernah membuat tagihan baru jika masih ada tagihan unpaid atau sudah ada tagihan untuk periode ini
-                        if (!$hasUnpaid && !$hasRecentInvoice) {
+                        if (!$hasRecentInvoice) {
                             $shouldGenerate = true;
                         }
                     }
@@ -106,10 +118,8 @@ class ProcessBillingCommand extends Command
                             return Carbon::parse($inv->created_at)->isCurrentMonth();
                         })->isNotEmpty();
 
-                        $hasUnpaid = $pppoe->invoices->where('status', 'unpaid')->isNotEmpty();
-
-                        // Untuk pascabayar: pastikan belum ada faktur bulan berjalan dan tidak ada tunggakan unpaid
-                        if (!$hasCurrentMonthInvoice && !$hasUnpaid) {
+                        // Untuk pascabayar: tetap terbitkan faktur bulan berjalan meski ada tagihan periode sebelumnya yang masih isolir
+                        if (!$hasCurrentMonthInvoice) {
                             $shouldGenerate = true;
                             $day20 = now()->copy()->setDay(min(20, now()->daysInMonth));
                             $dueDate = ($day20->diffInDays(now(), false) <= -7) ? $day20 : now()->addDays(7);
@@ -182,7 +192,7 @@ class ProcessBillingCommand extends Command
 
             foreach ($overdueInvoices as $inv) {
                 $pppoe = $inv->pppoe;
-                if (!$pppoe || isset($processedUsers[$pppoe->username])) {
+                if (!$pppoe || isset($processedUsers[$pppoe->username]) || $isCustomerNonAktif($pppoe)) {
                     continue;
                 }
 

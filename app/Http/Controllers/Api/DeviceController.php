@@ -119,6 +119,13 @@ class DeviceController extends Controller
 
         /** @var Customer $customer */
         $customer = $request->user();
+        if ($customer->isNonAktif()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Layanan Anda sedang berstatus Non-Aktif. Perubahan konfigurasi Wi-Fi tidak tersedia.'
+            ], 403);
+        }
+
         $device = $this->acs->findDeviceForCustomer($customer);
 
         if (!$device) {
@@ -155,6 +162,13 @@ class DeviceController extends Controller
     {
         /** @var Customer $customer */
         $customer = $request->user();
+        if ($customer->isNonAktif()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Layanan Anda sedang berstatus Non-Aktif. Perintah reboot ONT tidak tersedia.'
+            ], 403);
+        }
+
         $device = $this->acs->findDeviceForCustomer($customer);
 
         if (!$device) {

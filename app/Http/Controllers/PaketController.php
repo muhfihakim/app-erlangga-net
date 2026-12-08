@@ -425,6 +425,10 @@ class PaketController extends Controller
 
     public function syncFromMikrotik()
     {
+        if (!auth()->user()->isAdmin()) {
+            abort(403, 'Akses ditolak.');
+        }
+
         try {
             $profiles = $this->mikrotikService->runRawQuery('/ppp/profile/print');
             $count = 0;

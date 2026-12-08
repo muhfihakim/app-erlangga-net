@@ -111,11 +111,6 @@ class Customer extends Model
         return $this->hasMany(Maintenance::class, 'customer_id');
     }
 
-    public function dismantles()
-    {
-        return $this->hasMany(Dismantle::class, 'customer_id');
-    }
-
     public function paket()
     {
         return $this->belongsTo(Paket::class, 'paket_id');

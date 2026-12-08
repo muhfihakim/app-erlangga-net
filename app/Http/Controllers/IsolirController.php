@@ -181,13 +181,27 @@ class IsolirController extends Controller
                 ];
             }
 
+            // Pastikan akumulasi items sama persis dengan total tagihan agar Xendit tidak menolak
+            $itemsSum = array_sum(array_map(fn($it) => $it['price'] * $it['quantity'], $items));
+            if (abs($itemsSum - (float)$invoice->total) > 0.01) {
+                $items = [
+                    [
+                        'name' => 'Tagihan Internet ' . $invoice->invoice_number,
+                        'quantity' => 1,
+                        'price' => (float) $invoice->total,
+                        'category' => 'INTERNET_SERVICE',
+                    ]
+                ];
+            }
+
             $customerName = $customer->nama_lengkap ?? ($preOrder->nama_lengkap ?? ($pppoe->username ?? 'Pelanggan'));
             $customerPhone = $customer->no_whatsapp ?? ($preOrder->no_whatsapp ?? null);
 
-            $redirectUrl = route('isolir.index', [
+            $baseQuery = [
                 'q' => $pppoe ? $pppoe->username : $invoice->invoice_number,
-                'paid' => 1
-            ]);
+            ];
+            $successRedirectUrl = route('isolir.index', array_merge($baseQuery, ['paid' => 1, 'status' => 'success']));
+            $failureRedirectUrl = route('isolir.index', array_merge($baseQuery, ['status' => 'failed']));
 
             $createInvoiceRequest = new \Xendit\Invoice\CreateInvoiceRequest([
                 'external_id' => $externalId,
@@ -201,8 +215,8 @@ class IsolirController extends Controller
                     'mobile_number' => $customerPhone,
                 ],
                 'items' => $items,
-                'success_redirect_url' => $redirectUrl . '?status=success',
-                'failure_redirect_url' => $redirectUrl . '?status=failed',
+                'success_redirect_url' => $successRedirectUrl,
+                'failure_redirect_url' => $failureRedirectUrl,
             ]);
 
             $result = $apiInstance->createInvoice($createInvoiceRequest);

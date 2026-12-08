@@ -9,6 +9,7 @@ use App\Models\Setting;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\URL;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 class PaymentController extends Controller
@@ -40,18 +41,19 @@ class PaymentController extends Controller
 
         $unpaidInvoices = Invoice::where('pppoe_id', $pppoe->id)
             ->where('status', 'unpaid')
-            ->orderBy('due_date', 'asc')
+            ->orderBy('due_date', 'desc')
+            ->orderBy('id', 'desc')
             ->get();
 
         $totalTunggakan = $unpaidInvoices->sum('total');
-        $earliestUnpaid = $unpaidInvoices->first();
+        $latestUnpaid = $unpaidInvoices->first();
 
         $dueDateStr = null;
         $sisaHari = null;
         $isOverdue = false;
 
-        if ($earliestUnpaid && $earliestUnpaid->due_date) {
-            $dueDate = Carbon::parse($earliestUnpaid->due_date);
+        if ($latestUnpaid && $latestUnpaid->due_date) {
+            $dueDate = Carbon::parse($latestUnpaid->due_date);
             $dueDateStr = $dueDate->format('Y-m-d');
             $isOverdue = $dueDate->isPast() && !$dueDate->isToday();
             $sisaHari = (int) now()->startOfDay()->diffInDays($dueDate->copy()->startOfDay(), false);
@@ -76,8 +78,8 @@ class PaymentController extends Controller
             $statusLayanan = 'menunggu_pembayaran';
         }
 
-        $isEarliestExpired = $earliestUnpaid ? $earliestUnpaid->isExpired() : false;
-        $exportUrl = $earliestUnpaid?->id ? (string) url('/api/invoices/' . $earliestUnpaid->id . '/export.pdf') : '';
+        $isLatestExpired = $latestUnpaid ? $latestUnpaid->isExpired() : false;
+        $exportUrl = $latestUnpaid?->id ? URL::temporarySignedRoute('api.invoices.export_pdf', now()->addDays(7), ['invoice' => $latestUnpaid->id]) : '';
 
         return response()->json([
             'success' => true,
@@ -90,21 +92,21 @@ class PaymentController extends Controller
                 'is_overdue'           => $isOverdue,
                 'total_tunggakan'      => (float) $totalTunggakan,
                 'unpaid_count'         => $unpaidInvoices->count(),
-                'tagihan_aktif'        => $earliestUnpaid ? [
-                    'id'                 => $earliestUnpaid->id,
-                    'invoice_number'     => $earliestUnpaid->invoice_number,
-                    'amount'             => (float) $earliestUnpaid->amount,
-                    'tax'                => (float) $earliestUnpaid->tax,
-                    'discount'           => (float) $earliestUnpaid->discount,
-                    'total'              => (float) $earliestUnpaid->total,
-                    'status'             => $isEarliestExpired ? 'expired' : $earliestUnpaid->status,
-                    'status_badge'       => $isEarliestExpired ? 'Kedaluwarsa' : 'Belum Bayar',
-                    'is_expired'         => $isEarliestExpired,
-                    'due_date'           => $earliestUnpaid->due_date,
-                    'billing_period'     => $earliestUnpaid->billing_period,
-                    'formatted_billing_period' => $earliestUnpaid->formatted_billing_period,
-                    'xendit_invoice_url' => ($isEarliestExpired || empty($earliestUnpaid->xendit_invoice_url)) ? '' : (string) $earliestUnpaid->xendit_invoice_url,
-                    'invoice_url'        => ($isEarliestExpired || empty($earliestUnpaid->xendit_invoice_url)) ? '' : (string) $earliestUnpaid->xendit_invoice_url,
+                'tagihan_aktif'        => $latestUnpaid ? [
+                    'id'                 => $latestUnpaid->id,
+                    'invoice_number'     => $latestUnpaid->invoice_number,
+                    'amount'             => (float) $latestUnpaid->amount,
+                    'tax'                => (float) $latestUnpaid->tax,
+                    'discount'           => (float) $latestUnpaid->discount,
+                    'total'              => (float) $latestUnpaid->total,
+                    'status'             => $isLatestExpired ? 'expired' : $latestUnpaid->status,
+                    'status_badge'       => $isLatestExpired ? 'Kedaluwarsa' : 'Belum Bayar',
+                    'is_expired'         => $isLatestExpired,
+                    'due_date'           => $latestUnpaid->due_date,
+                    'billing_period'     => $latestUnpaid->billing_period,
+                    'formatted_billing_period' => $latestUnpaid->formatted_billing_period,
+                    'xendit_invoice_url' => ($isLatestExpired || empty($latestUnpaid->xendit_invoice_url)) ? '' : (string) $latestUnpaid->xendit_invoice_url,
+                    'invoice_url'        => ($isLatestExpired || empty($latestUnpaid->xendit_invoice_url)) ? '' : (string) $latestUnpaid->xendit_invoice_url,
                     'invoice_export'     => !empty($exportUrl) ? (string) $exportUrl : '',
                 ] : null,
             ]
@@ -140,7 +142,7 @@ class PaymentController extends Controller
             $isExpired = $inv->isExpired();
             $status = ($inv->status === 'paid') ? 'paid' : ($isExpired ? 'expired' : $inv->status);
             $statusBadge = ($inv->status === 'paid') ? 'Lunas' : ($isExpired ? 'Kedaluwarsa' : 'Belum Bayar');
-            $exportUrl = $inv->id ? (string) url('/api/invoices/' . $inv->id . '/export.pdf') : '';
+            $exportUrl = $inv->id ? URL::temporarySignedRoute('api.invoices.export_pdf', now()->addDays(7), ['invoice' => $inv->id]) : '';
             return [
                 'id'                 => $inv->id,
                 'invoice_number'     => $inv->invoice_number,
@@ -197,7 +199,7 @@ class PaymentController extends Controller
         $status = ($invoice->status === 'paid') ? 'paid' : ($isExpired ? 'expired' : $invoice->status);
         $statusBadge = ($invoice->status === 'paid') ? 'Lunas' : ($isExpired ? 'Kedaluwarsa' : 'Belum Bayar');
         $invoiceUrl = ($isExpired || empty($invoice->xendit_invoice_url)) ? '' : (string) $invoice->xendit_invoice_url;
-        $exportUrl = $invoice->id ? (string) url('/api/invoices/' . $invoice->id . '/export.pdf') : '';
+        $exportUrl = $invoice->id ? URL::temporarySignedRoute('api.invoices.export_pdf', now()->addDays(7), ['invoice' => $invoice->id]) : '';
 
         return response()->json([
             'success' => true,
@@ -242,6 +244,10 @@ class PaymentController extends Controller
     {
         /** @var Customer $customer */
         $customer = $request->user();
+        if ($customer->isNonAktif()) {
+            return response()->json(['success' => false, 'message' => 'Layanan Anda sedang berstatus Non-Aktif. Silakan hubungi admin untuk informasi lebih lanjut.'], 403);
+        }
+
         $pppoe = $customer->pppoe;
 
         if (!$pppoe) {
@@ -253,10 +259,11 @@ class PaymentController extends Controller
         if ($invoiceId) {
             $invoice = Invoice::where('pppoe_id', $pppoe->id)->where('id', $invoiceId)->first();
         } else {
-            // Pilih tagihan unpaid yang paling awal jatuh tempo
+            // Pilih tagihan unpaid terbaru (sesuai kebijakan pembayaran invoice terbaru)
             $invoice = Invoice::where('pppoe_id', $pppoe->id)
                 ->where('status', 'unpaid')
-                ->orderBy('due_date', 'asc')
+                ->orderBy('due_date', 'desc')
+                ->orderBy('id', 'desc')
                 ->first();
         }
 
@@ -523,7 +530,7 @@ class PaymentController extends Controller
             ], 404);
         }
 
-        // Jika request membawa token customer, pastikan invoice milik customer tersebut
+        // Wajib login customer pemilik faktur atau membawa URL bertanda tangan (signed URL) yang valid
         $user = auth('sanctum')->user() ?? $request->user();
         if ($user instanceof Customer && $user->pppoe_id) {
             if ($invoice->pppoe_id != $user->pppoe_id) {
@@ -532,6 +539,11 @@ class PaymentController extends Controller
                     'message' => 'Anda tidak memiliki hak akses untuk faktur ini.'
                 ], 403);
             }
+        } elseif (!$request->hasValidSignature()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tautan unduhan faktur tidak valid atau telah kedaluwarsa.'
+            ], 403);
         }
 
         try {

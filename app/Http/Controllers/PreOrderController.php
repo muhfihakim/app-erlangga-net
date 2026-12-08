@@ -24,19 +24,17 @@ class PreOrderController extends Controller
             }
             $filterSales = $request->input('id_sales', '');
 
-            // 1. Ambil ID PreOrder yang sudah terpasang (menjadi pelanggan di tabel customers, baik aktif maupun non-aktif/soft-deleted)
+            // 1. Ambil ID PreOrder yang sudah terpasang & identitas pelanggan yang saat ini masih AKTIF
             $installedPOIds = \App\Models\Customer::withTrashed()
                 ->whereNotNull('pre_order_id')
                 ->pluck('pre_order_id')
                 ->toArray();
-            $installedNames = \App\Models\Customer::withTrashed()
-                ->whereNotNull('nama_lengkap')
+            $installedNames = \App\Models\Customer::whereNotNull('nama_lengkap')
                 ->pluck('nama_lengkap')
                 ->filter()
                 ->unique()
                 ->toArray();
-            $installedWhatsapps = \App\Models\Customer::withTrashed()
-                ->whereNotNull('no_whatsapp')
+            $installedWhatsapps = \App\Models\Customer::whereNotNull('no_whatsapp')
                 ->pluck('no_whatsapp')
                 ->filter()
                 ->unique()
@@ -329,9 +327,12 @@ class PreOrderController extends Controller
             $preOrder->fill($updateData);
 
             // Cegah duplikasi Pre-Order jika calon pelanggan sudah terdaftar aktif sebagai pelanggan
-            $cleanWa = preg_replace('/[^0-9]/', '', $validatedData['no_whatsapp'] ?? '');
-            $existingActiveCustomer = \App\Models\Customer::where(function ($q) use ($validatedData, $cleanWa) {
-                $q->where('nama_lengkap', $validatedData['nama_lengkap']);
+            $targetName = $validatedData['nama_lengkap'] ?? $preOrder->nama_lengkap;
+            $cleanWa = preg_replace('/[^0-9]/', '', $validatedData['no_whatsapp'] ?? ($preOrder->no_whatsapp ?? ''));
+            $existingActiveCustomer = \App\Models\Customer::where(function ($q) use ($preOrder) {
+                $q->whereNull('pre_order_id')->orWhere('pre_order_id', '!=', $preOrder->id);
+            })->where(function ($q) use ($targetName, $cleanWa) {
+                $q->where('nama_lengkap', $targetName);
                 if (strlen($cleanWa) >= 8) {
                     $q->orWhere('no_whatsapp', 'LIKE', '%' . substr($cleanWa, -8));
                 }

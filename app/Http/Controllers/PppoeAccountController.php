@@ -405,23 +405,13 @@ class PppoeAccountController extends Controller
 
         // Sync Invoice Status if status_invoice changed
         if ($oldStatusInvoice !== $pppoe->status_invoice && $isBillingActive) {
-            $latestInvoice = \App\Models\Invoice::where('pppoe_id', $pppoe->id)->latest()->first();
+            $latestInvoice = \App\Models\Invoice::where('pppoe_id', $pppoe->id)->latest('id')->first();
             if ($latestInvoice) {
                 if ($pppoe->status_invoice === 'terbayar') {
-                    $latestInvoice->update([
-                        'status' => 'paid',
-                        'payment_method' => $latestInvoice->payment_method ?? 'cash',
-                    ]);
-
-                    \App\Models\Transaction::firstOrCreate(
-                        ['invoice_id' => $latestInvoice->id],
-                        [
-                            'payment_method' => $latestInvoice->payment_method ?? 'cash',
-                            'amount_paid' => $latestInvoice->total,
-                            'payment_date' => now(),
-                            'status' => 'success',
-                        ]
-                    );
+                    if ($latestInvoice->status !== 'paid') {
+                        $latestInvoice->markAsPaid($latestInvoice->payment_method ?? 'cash');
+                        $pppoe->refresh();
+                    }
                 } else {
                     $latestInvoice->update([
                         'status' => 'unpaid',
@@ -431,9 +421,14 @@ class PppoeAccountController extends Controller
             }
         }
 
+        $isCurrentlyIsolir = (bool) $pppoe->is_isolir;
+
         try {
             \App\Models\Radcheck::where('username', $oldUsername)->delete();
             \App\Models\Radreply::where('username', $oldUsername)->delete();
+            if ($pppoe->username !== $oldUsername) {
+                \App\Models\Radreply::where('username', $pppoe->username)->delete();
+            }
 
             \App\Models\Radcheck::create([
                 'username' => $pppoe->username,
@@ -442,7 +437,7 @@ class PppoeAccountController extends Controller
                 'value' => $pppoe->password,
             ]);
 
-            if (!empty($pppoe->ip_address)) {
+            if (!$isCurrentlyIsolir && !empty($pppoe->ip_address)) {
                 \App\Models\Radreply::create([
                     'username' => $pppoe->username,
                     'attribute' => 'Framed-IP-Address',
@@ -458,7 +453,7 @@ class PppoeAccountController extends Controller
 
             \App\Models\Radusergroup::create([
                 'username' => $pppoe->username,
-                'groupname' => $pppoe->paket->nama_paket ?? 'default',
+                'groupname' => $isCurrentlyIsolir ? 'ISOLIR' : ($pppoe->paket->nama_paket ?? 'default'),
                 'priority' => 1,
             ]);
 

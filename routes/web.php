@@ -182,6 +182,14 @@ Route::middleware(['auth.custom'])->group(function () {
         // Promosi & Banner Iklan Mobile (Layanan Pelanggan)
         Route::post('/banners/{banner}/toggle-status', [\App\Http\Controllers\BannerController::class, 'toggleStatus'])->name('banners.toggle_status');
         Route::resource('banners', \App\Http\Controllers\BannerController::class)->except(['create', 'show', 'edit']);
+
+        // Sinkronisasi Paket & Aksi Sensitif Pelanggan (Administrator only)
+        Route::post('/paket/sync-mikrotik', [App\Http\Controllers\PaketController::class, 'syncFromMikrotik'])->name('paket.sync');
+        Route::post('/customers/{id}/restore', [CustomerController::class, 'restore'])->name('customers.restore');
+        Route::delete('/customers/{id}/force-delete', [CustomerController::class, 'forceDelete'])->name('customers.force_delete');
+        Route::post('/customers/{customer}/isolir', [CustomerController::class, 'isolir'])->name('customers.isolir');
+        Route::post('/customers/{customer}/buka-isolir', [CustomerController::class, 'bukaIsolir'])->name('customers.buka_isolir');
+        Route::delete('/customers/{customer}', [CustomerController::class, 'destroy'])->name('customers.destroy');
     });
 
     // Keuangan Teknisi
@@ -250,14 +258,10 @@ Route::middleware(['auth.custom'])->group(function () {
     Route::post('pre-orders/{preOrder}/approve-unspek', [PreOrderController::class, 'approveUnspek'])->name('pre_orders.approve_unspek');
     Route::post('pre-orders/{preOrder}/reopen-unspek', [PreOrderController::class, 'reopenUnspek'])->name('pre_orders.reopen_unspek');
 
-    // Rute untuk Modul Pelanggan Aktif (Akses untuk Sales & Admin)
+    // Rute untuk Modul Pelanggan Aktif (Akses untuk Sales, Teknisi & Admin sesuai otorisasi controller)
     Route::get('customers/active-list', [CustomerController::class, 'activeList'])->name('customers.active_list');
     Route::get('customers/{customer}/acs-status', [CustomerController::class, 'acsStatus'])->name('customers.acs_status');
     Route::get('customers/isolir/export', [CustomerController::class, 'exportIsolir'])->name('customers.export_isolir');
-    Route::post('/customers/{id}/restore', [CustomerController::class, 'restore'])->name('customers.restore');
-    Route::delete('/customers/{id}/force-delete', [CustomerController::class, 'forceDelete'])->name('customers.force_delete');
-    Route::post('/customers/{customer}/isolir', [CustomerController::class, 'isolir'])->name('customers.isolir');
-    Route::post('/customers/{customer}/buka-isolir', [CustomerController::class, 'bukaIsolir'])->name('customers.buka_isolir');
 
     // Internal Web AJAX APIs (Protected by Web Session Auth)
     Route::prefix('api')->group(function () {
@@ -284,6 +288,5 @@ Route::middleware(['auth.custom'])->group(function () {
         });
     });
 
-    Route::post('/paket/sync-mikrotik', [App\Http\Controllers\PaketController::class, 'syncFromMikrotik'])->name('paket.sync');
-    Route::resource('customers', CustomerController::class)->except(['create', 'edit', 'show']);
+    Route::resource('customers', CustomerController::class)->except(['create', 'edit', 'show', 'destroy']);
 });

@@ -33,15 +33,14 @@ class CustomerController extends Controller
 
         $user = auth()->user();
 
-        /** * PENTING: Menggunakan withTrashed()
-         * Ini memastikan PO yang sudah pernah diaktivasi (walaupun pelanggannya sudah dihapus/dismantle)
-         * tidak akan muncul kembali di daftar tugas teknisi.
-         * Juga menyaring Pre-Order duplikat di mana pelanggan dengan nama atau no WA yang sama
-         * sudah terdaftar aktif sebagai pelanggan.
+        /** * PENTING: Menggunakan withTrashed() untuk pre_order_id
+         * Ini memastikan PO yang sudah pernah diaktivasi (walaupun pelanggannya sudah dinonaktifkan)
+         * tidak muncul kembali di daftar tugas teknisi.
+         * Sementara pencocokan nama/no WA hanya mengecek pelanggan AKTIF agar eks-pelanggan yang mendaftar ulang tetap tampil.
          */
         $activatedPOIds = Customer::withTrashed()->whereNotNull('pre_order_id')->pluck('pre_order_id')->toArray();
-        $activatedNames = Customer::withTrashed()->whereNotNull('nama_lengkap')->pluck('nama_lengkap')->filter()->unique()->toArray();
-        $activatedWhatsapps = Customer::withTrashed()->whereNotNull('no_whatsapp')->pluck('no_whatsapp')->filter()->unique()->toArray();
+        $activatedNames = Customer::whereNotNull('nama_lengkap')->pluck('nama_lengkap')->filter()->unique()->toArray();
+        $activatedWhatsapps = Customer::whereNotNull('no_whatsapp')->pluck('no_whatsapp')->filter()->unique()->toArray();
 
         // Daftar teknisi untuk dropdown Partner
         $teknisiUsers = User::where('jabatan', 'Teknisi')->get();
@@ -654,15 +653,14 @@ class CustomerController extends Controller
                 'foto_speedtest' => $fotoSpeedtestPath,
             ]);
 
-            // Bersihkan PreOrder duplikat lain yang memiliki nomor WA atau nama yang sama persis jika ada
+            // Bersihkan PreOrder duplikat lain yang memiliki nomor WA (atau nama jika WA kosong) yang sama
             try {
                 PreOrder::where('id', '!=', $po->id)
                     ->where(function ($q) use ($po) {
                         if (!empty($po->no_whatsapp)) {
                             $q->where('no_whatsapp', $po->no_whatsapp);
-                        }
-                        if (!empty($po->nama_lengkap)) {
-                            $q->orWhere('nama_lengkap', $po->nama_lengkap);
+                        } elseif (!empty($po->nama_lengkap)) {
+                            $q->where('nama_lengkap', $po->nama_lengkap);
                         }
                     })
                     ->whereNotIn('id', Customer::withTrashed()->whereNotNull('pre_order_id')->pluck('pre_order_id'))
@@ -714,7 +712,7 @@ class CustomerController extends Controller
                     'ip_address' => (new \App\Services\PppoeIpService())->getNextIp($po->paket_id),
                     'tipe_pembayaran' => 'prepaid',
                     'tanggal_aktif' => now(),
-                    'periode_billing' => '1',
+                    'periode_billing' => 'fixed',
                     'pajak' => $po->paket->pajak ?? 0,
                     'diskon' => $po->paket->diskon ?? 0,
                     'status_invoice' => $isPaid ? 'terbayar' : 'belum_bayar',
@@ -854,7 +852,7 @@ class CustomerController extends Controller
     public function update(Request $request, $id)
     {
         if (!auth()->user()->isAdmin()) {
-            return redirect()->route('customers.active-list')->with('error', 'Anda tidak memiliki akses untuk melakukan tindakan ini.');
+            return redirect()->route('customers.active_list')->with('error', 'Anda tidak memiliki akses untuk melakukan tindakan ini.');
         }
 
         $customer = Customer::findOrFail($id);
@@ -959,6 +957,9 @@ class CustomerController extends Controller
             ]);
         }
 
+        $isCurrentlyIsolir = (bool) ($pppoe && $pppoe->is_isolir);
+        $oldPaketId = (int) ($pppoe->paket_id ?? $customer->paket_id);
+
         try {
             if ($oldUsername && $oldUsername !== $customer->pppoe_username) {
                 Radcheck::where('username', $oldUsername)->delete();
@@ -976,17 +977,36 @@ class CustomerController extends Controller
                 ['op' => ':=', 'value' => $customer->pppoe_password]
             );
 
-            $paket = Paket::find($customer->paket_id);
-            if ($paket) {
+            // Jika sedang isolir, pertahankan grup ISOLIR dan jangan kembalikan Framed-IP-Address agar isolir tetap aktif
+            if ($isCurrentlyIsolir) {
+                Radreply::where('username', $customer->pppoe_username)
+                    ->where('attribute', 'Framed-IP-Address')
+                    ->delete();
                 Radusergroup::updateOrCreate(
                     ['username' => $customer->pppoe_username],
-                    ['groupname' => $paket->nama_paket, 'priority' => 1]
+                    ['groupname' => 'ISOLIR', 'priority' => 1]
                 );
-                // Jika profil paket diubah, kick sesi aktif agar profil bandwidth baru segera berlaku di MikroTik
-                try {
-                    app(MikroTikService::class)->kickPppoeUser($customer->pppoe_username);
-                } catch (\Throwable $e) {
-                    Log::warning("Kick user after package upgrade warning ({$customer->pppoe_username}): " . $e->getMessage());
+            } else {
+                if ($pppoe && !empty($pppoe->ip_address)) {
+                    Radreply::updateOrCreate(
+                        ['username' => $customer->pppoe_username, 'attribute' => 'Framed-IP-Address'],
+                        ['op' => ':=', 'value' => $pppoe->ip_address]
+                    );
+                }
+
+                $paket = Paket::find($customer->paket_id);
+                if ($paket) {
+                    Radusergroup::updateOrCreate(
+                        ['username' => $customer->pppoe_username],
+                        ['groupname' => $paket->nama_paket, 'priority' => 1]
+                    );
+                    if ($oldUsername !== $customer->pppoe_username || $oldPaketId !== (int) $customer->paket_id) {
+                        try {
+                            app(MikroTikService::class)->kickPppoeUser($customer->pppoe_username);
+                        } catch (\Throwable $e) {
+                            Log::warning("Kick user after package upgrade warning ({$customer->pppoe_username}): " . $e->getMessage());
+                        }
+                    }
                 }
             }
 
@@ -1017,6 +1037,10 @@ class CustomerController extends Controller
 
     public function restore($id)
     {
+        if (!auth()->user()->isAdmin()) {
+            abort(403, 'Akses ditolak.');
+        }
+
         $customer = Customer::onlyTrashed()->findOrFail($id);
         $customer->restore(); 
         $customer->update([
@@ -1032,18 +1056,25 @@ class CustomerController extends Controller
 
         if ($pppoe) {
             $pppoe->update([
-                'is_isolir' => false,
-                'isolir_reason' => null,
-                'isolir_at' => null,
+                'is_isolir'        => false,
+                'generate_invoice' => true,
+                'isolir_reason'    => null,
+                'isolir_at'        => null,
             ]);
         }
 
-        // Restore kredensial FreeRADIUS
+        // Restore kredensial & IP statis FreeRADIUS
         try {
             if ($customer->pppoe_password) {
                 Radcheck::updateOrCreate(
                     ['username' => $username, 'attribute' => 'Cleartext-Password'],
                     ['op' => ':=', 'value' => $customer->pppoe_password]
+                );
+            }
+            if ($pppoe && !empty($pppoe->ip_address)) {
+                Radreply::updateOrCreate(
+                    ['username' => $username, 'attribute' => 'Framed-IP-Address'],
+                    ['op' => ':=', 'value' => $pppoe->ip_address]
                 );
             }
             $paket = $customer->paket ?? Paket::find($customer->paket_id);
@@ -1069,6 +1100,10 @@ class CustomerController extends Controller
 
     public function destroy(Request $request, $id)
     {
+        if (!auth()->user()->isAdmin()) {
+            abort(403, 'Akses ditolak.');
+        }
+
         $customer = Customer::findOrFail($id);
         $username = $customer->pppoe_username;
         $alasan = $request->input('alasan_nonaktif', 'tidak_berlangganan');
@@ -1077,16 +1112,17 @@ class CustomerController extends Controller
             ? 'Non-Aktif: Tenggat 3 bulan isolir tanpa pembayaran'
             : 'Non-Aktif: Sudah Tidak Berlangganan (Arsip)';
 
-        // Nonaktifkan akun PPPoE
+        // Nonaktifkan akun PPPoE & hentikan penerbitan faktur otomatis
         $pppoe = Pppoe::where('username', $username)
             ->orWhere('pre_order_id', $customer->pre_order_id)
             ->first();
 
         if ($pppoe) {
             $pppoe->update([
-                'is_isolir' => true,
-                'isolir_reason' => $alasanLabel,
-                'isolir_at' => now(),
+                'is_isolir'        => true,
+                'generate_invoice' => false,
+                'isolir_reason'    => $alasanLabel,
+                'isolir_at'        => now(),
             ]);
         }
 
@@ -1094,7 +1130,9 @@ class CustomerController extends Controller
         try {
             if ($username) {
                 Radcheck::where('username', $username)->delete();
+                Radreply::where('username', $username)->delete();
                 Radusergroup::where('username', $username)->delete();
+                Userinfo::where('username', $username)->delete();
                 app(MikroTikService::class)->kickPppoeUser($username);
             }
         } catch (\Throwable $e) {
@@ -1120,6 +1158,10 @@ class CustomerController extends Controller
 
     public function forceDelete($id)
     {
+        if (!auth()->user()->isAdmin()) {
+            abort(403, 'Akses ditolak.');
+        }
+
         $customer = Customer::withTrashed()->findOrFail($id);
         $username = $customer->pppoe_username;
         $nama = $customer->nama_lengkap;
@@ -1227,6 +1269,13 @@ class CustomerController extends Controller
 
     public function isolir(Request $request, Customer $customer, \App\Services\IsolirService $isolirService)
     {
+        if (!auth()->user()->isAdmin()) {
+            if ($request->wantsJson() || $request->ajax()) {
+                return response()->json(['success' => false, 'message' => 'Akses ditolak.'], 403);
+            }
+            abort(403, 'Akses ditolak.');
+        }
+
         $request->validate([
             'reason' => 'nullable|string|max:255',
         ]);
@@ -1254,6 +1303,13 @@ class CustomerController extends Controller
 
     public function bukaIsolir(Request $request, Customer $customer, \App\Services\IsolirService $isolirService)
     {
+        if (!auth()->user()->isAdmin()) {
+            if ($request->wantsJson() || $request->ajax()) {
+                return response()->json(['success' => false, 'message' => 'Akses ditolak.'], 403);
+            }
+            abort(403, 'Akses ditolak.');
+        }
+
         if (empty($customer->pppoe_username)) {
             $msg = 'Pelanggan ini belum memiliki akun PPPoE yang terhubung.';
             if ($request->wantsJson() || $request->ajax()) {

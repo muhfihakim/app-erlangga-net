@@ -398,7 +398,7 @@ class KasbonController extends Controller
      */
     private function calculateTeknisiPendapatan($teknisiId, Carbon $startDate, Carbon $endDate, float $baseFee): float
     {
-        $customers = Customer::where(function ($q) use ($teknisiId) {
+        $customers = Customer::withTrashed()->where(function ($q) use ($teknisiId) {
                 $q->where('id_teknisi', $teknisiId)
                   ->orWhereJsonContains('partner_ids', (string)$teknisiId)
                   ->orWhereJsonContains('partner_ids', (int)$teknisiId);
@@ -429,7 +429,7 @@ class KasbonController extends Controller
      */
     private function calculateSalesAktivasi($salesId, Carbon $startDate, Carbon $endDate): int
     {
-        return Customer::where(function ($q) use ($salesId) {
+        return Customer::withTrashed()->where(function ($q) use ($salesId) {
                 $q->where('id_sales', $salesId)
                   ->orWhereHas('preOrder', function ($po) use ($salesId) {
                       $po->where('id_sales', $salesId);

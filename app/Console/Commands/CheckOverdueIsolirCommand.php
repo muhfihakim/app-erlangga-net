@@ -132,10 +132,11 @@ class CheckOverdueIsolirCommand extends Command
                     ]);
                     $customer->delete(); // Soft delete sesuai arsitektur arsip aplikasi
 
-                    // 2. Update akun PPPoE
+                    // 2. Update akun PPPoE & hentikan penerbitan faktur otomatis
                     $pppoe->update([
-                        'is_isolir'     => true,
-                        'isolir_reason' => 'Non-Aktif Otomatis: Tenggat 3 bulan isolir tanpa pembayaran',
+                        'is_isolir'        => true,
+                        'generate_invoice' => false,
+                        'isolir_reason'    => 'Non-Aktif Otomatis: Tenggat 3 bulan isolir tanpa pembayaran',
                     ]);
 
                     // 3. Putuskan dan bersihkan kredensial FreeRADIUS

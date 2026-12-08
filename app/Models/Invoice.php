@@ -80,26 +80,42 @@ class Invoice extends Model
      */
     public function markAsPaid(string $paymentMethod, $amountPaid = null, ?string $xenditPaymentId = null): bool
     {
-        if ($this->status === 'paid') {
+        $wasUpdated = \Illuminate\Support\Facades\DB::transaction(function () use ($paymentMethod, $amountPaid, $xenditPaymentId) {
+            $locked = static::where('id', $this->id)->lockForUpdate()->first();
+            if (!$locked || $locked->status === 'paid') {
+                return false;
+            }
+
+            $paidAmount = $amountPaid ?? $locked->total;
+
+            $locked->update([
+                'status' => 'paid',
+                'payment_method' => $paymentMethod,
+            ]);
+
+            // Tutup invoice unpaid periode sebelumnya jika pelanggan melunasi invoice terbaru
+            static::where('pppoe_id', $locked->pppoe_id)
+                ->where('id', '<', $locked->id)
+                ->where('status', 'unpaid')
+                ->update(['status' => 'expired']);
+
+            Transaction::create([
+                'invoice_id' => $locked->id,
+                'payment_method' => $paymentMethod,
+                'amount_paid' => $paidAmount,
+                'payment_date' => now(),
+                'status' => 'success',
+                'xendit_payment_id' => $xenditPaymentId,
+            ]);
+
+            return true;
+        });
+
+        if (!$wasUpdated) {
             return true;
         }
 
-        $amountPaid = $amountPaid ?? $this->total;
-
-        $this->update([
-            'status' => 'paid',
-            'payment_method' => $paymentMethod,
-        ]);
-
-        Transaction::create([
-            'invoice_id' => $this->id,
-            'payment_method' => $paymentMethod,
-            'amount_paid' => $amountPaid,
-            'payment_date' => now(),
-            'status' => 'success',
-            'xendit_payment_id' => $xenditPaymentId,
-        ]);
-
+        $this->refresh();
         $this->load('pppoe.paket');
         $pppoe = $this->pppoe;
 

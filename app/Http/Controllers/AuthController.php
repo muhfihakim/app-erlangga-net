@@ -78,12 +78,18 @@ class AuthController extends Controller
     public function magicLogin(Request $request)
     {
         $token = $request->bearerToken();
-        if (!$token) return response()->json(['error' => 'No token'], 401);
-        
+        if (!$token) {
+            return response()->json(['error' => 'No token'], 401);
+        }
+
         $tokenRecord = \Laravel\Sanctum\PersonalAccessToken::findToken($token);
-        if (!$tokenRecord || !$tokenRecord->tokenable) return response()->json(['error' => 'Invalid token'], 401);
-        
-        Auth::login($tokenRecord->tokenable, true);
+        $tokenable = $tokenRecord?->tokenable;
+
+        if (!$tokenable instanceof \App\Models\User || !$tokenable->is_active) {
+            return response()->json(['error' => 'Invalid token'], 401);
+        }
+
+        Auth::login($tokenable, true);
         return response()->json(['success' => true]);
     }
 }
