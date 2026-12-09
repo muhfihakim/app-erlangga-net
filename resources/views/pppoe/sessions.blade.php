@@ -50,8 +50,8 @@
         </div>
     </div>
 
-    <!-- Stats Cards Grid (3 Kartu Kompak) -->
-    <div class="stats-grid mb-5 grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+    <!-- Stats Cards Grid (2 Kartu Kompak) -->
+    <div class="stats-grid mb-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <div class="stat-card">
             <div class="stat-icon" style="background:#e0e7ff;color:#4338ca;">
                 <i class="fa-solid fa-users-gear"></i>
@@ -68,15 +68,6 @@
             <div>
                 <div id="stat-online-count" class="stat-val text-emerald-600">{{ number_format($stats['online'], 0, ',', '.') }}</div>
                 <div class="stat-lbl">Sesi Online Aktif</div>
-            </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon" style="background:#e0f2fe;color:#0369a1;">
-                <i class="fa-solid fa-chart-line"></i>
-            </div>
-            <div>
-                <div class="stat-val text-sky-700">{{ number_format($stats['active24h'], 0, ',', '.') }}</div>
-                <div class="stat-lbl">Aktivitas 24 Jam</div>
             </div>
         </div>
     </div>

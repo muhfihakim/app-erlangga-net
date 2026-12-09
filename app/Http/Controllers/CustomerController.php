@@ -484,14 +484,20 @@ class CustomerController extends Controller
         $totalIsolirAll = 0;
 
         if ($user->isAdmin()) {
-            if (!empty($activeUsernames)) {
-                $totalOnlineAll = Customer::withoutTrashed()
-                    ->whereIn('pppoe_username', $activeUsernames)
-                    ->count();
+            $registeredPppoeUsernames = \App\Models\Pppoe::pluck('username')->filter()->values()->all();
+            $totalActiveWithPppoe = !empty($registeredPppoeUsernames)
+                ? Customer::withoutTrashed()->whereIn('pppoe_username', $registeredPppoeUsernames)->count()
+                : 0;
+
+            if (!empty($activeUsernames) && !empty($registeredPppoeUsernames)) {
+                $onlinePppoeUsernames = array_values(array_intersect($activeUsernames, $registeredPppoeUsernames));
+                $totalOnlineAll = !empty($onlinePppoeUsernames)
+                    ? Customer::withoutTrashed()->whereIn('pppoe_username', $onlinePppoeUsernames)->count()
+                    : 0;
             } else {
                 $totalOnlineAll = 0;
             }
-            $totalOfflineAll = max(0, $totalActive - $totalOnlineAll);
+            $totalOfflineAll = max(0, $totalActiveWithPppoe - $totalOnlineAll);
             $totalIsolirAll = !empty($allIsolirUsernames)
                 ? Customer::withoutTrashed()->whereIn('pppoe_username', $allIsolirUsernames)->count()
                 : 0;

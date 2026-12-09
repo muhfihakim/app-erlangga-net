@@ -234,31 +234,18 @@ class PppoeSessionController extends Controller
                 ->make(true);
         }
 
-        // Statistik ringkas (Total Akun PPPoE, Sesi Online Aktif terverifikasi, Aktivitas 24 Jam)
+        // Statistik ringkas (Total Akun PPPoE & Sesi Online Aktif terverifikasi)
         $totalPppoeCount = Cache::remember('pppoe_total_count', 60, function () {
             return Pppoe::count();
         });
 
         $onlineSessionsCount = $onlineSessions->count();
 
-        $active24h = Cache::remember('radacct_active_24h_count', 60, function () {
-            try {
-                return Radacct::where('acctupdatetime', '>=', now()->subHours(24))
-                    ->orWhere('acctstarttime', '>=', now()->subHours(24))
-                    ->distinct('username')
-                    ->count('username');
-            } catch (\Throwable $e) {
-                Log::warning('Gagal menghitung active 24h RADIUS: ' . $e->getMessage());
-                return 0;
-            }
-        });
-
         $pakets = Paket::orderBy('nama_paket')->get();
 
         $stats = [
             'total_pppoe' => $totalPppoeCount,
             'online' => $onlineSessionsCount,
-            'active24h' => $active24h,
         ];
 
         return view('pppoe.sessions', compact('stats', 'pakets', 'filterStatus', 'filterPaket'));

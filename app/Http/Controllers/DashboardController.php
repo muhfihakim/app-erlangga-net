@@ -145,11 +145,29 @@ class DashboardController extends Controller
             $totalAllUnpaid = \App\Models\Invoice::where('status', 'unpaid')->count();
             $nominalAllUnpaid = (float) \App\Models\Invoice::where('status', 'unpaid')->sum('total');
 
-            // 3. Status Pelanggan: Aktif, Online, Isolir, Offline
-            $totalPelangganAktif = Customer::withoutTrashed()->count();
+            // 3. Status Pelanggan: Aktif (terhubung ke akun PPPoE), Online, Isolir, Offline
+            $activePppoeUsernames = \App\Models\Pppoe::pluck('username')->filter()->values()->all();
 
-            // Cek MikroTik Active Connections dari Cache (di-update background daemon tanpa membebani web request)
+            $activeCustomerBase = Customer::withoutTrashed()
+                ->where(function ($q) {
+                    $q->whereNull('status_pelanggan')
+                      ->orWhere('status_pelanggan', '!=', 'non_aktif');
+                });
+
+            $totalPelangganAktif = !empty($activePppoeUsernames)
+                ? (clone $activeCustomerBase)->whereIn('pppoe_username', $activePppoeUsernames)->count()
+                : 0;
+
+            // Cek MikroTik Active Connections (Cache 25s dengan fallback fetch live jika cache kosong)
             $pppoeData = Cache::get('mikrotik_pppoe_active');
+            if (!$pppoeData || !isset($pppoeData['success']) || !$pppoeData['success']) {
+                try {
+                    $pppoeData = app(\App\Services\MikroTikService::class)->getPppoeActive();
+                    if ($pppoeData && isset($pppoeData['success']) && $pppoeData['success']) {
+                        Cache::put('mikrotik_pppoe_active', $pppoeData, 25);
+                    }
+                } catch (\Throwable $e) {}
+            }
 
             $activeUsernames = ($pppoeData && isset($pppoeData['success']) && $pppoeData['success'])
                 ? collect($pppoeData['data'])->pluck('name')->toArray()
@@ -166,14 +184,19 @@ class DashboardController extends Controller
             $dbIsolirUsernames = \App\Models\Pppoe::where('is_isolir', true)->pluck('username')->toArray();
             $allIsolirUsernames = array_unique(array_merge($dbIsolirUsernames, $mikrotikIsolirUsernames));
 
-            $totalIsolirAll = Customer::withoutTrashed()->whereIn('pppoe_username', $allIsolirUsernames)->count();
+            $totalIsolirAll = !empty($allIsolirUsernames)
+                ? (clone $activeCustomerBase)->whereIn('pppoe_username', $allIsolirUsernames)->count()
+                : 0;
             if ($totalIsolirAll === 0 && !empty($allIsolirUsernames)) {
                 $totalIsolirAll = count($allIsolirUsernames);
             }
-            $totalIsolirAll = max($totalIsolirAll, \App\Models\Pppoe::where('is_isolir', true)->count());
+            $totalIsolirAll = max($totalIsolirAll, count($dbIsolirUsernames));
 
-            if (!empty($activeUsernames)) {
-                $totalOnlineAll = Customer::withoutTrashed()->whereIn('pppoe_username', $activeUsernames)->count();
+            if (!empty($activeUsernames) && !empty($activePppoeUsernames)) {
+                $onlinePppoeUsernames = array_values(array_intersect($activeUsernames, $activePppoeUsernames));
+                $totalOnlineAll = !empty($onlinePppoeUsernames)
+                    ? (clone $activeCustomerBase)->whereIn('pppoe_username', $onlinePppoeUsernames)->count()
+                    : 0;
             } else {
                 $totalOnlineAll = 0;
             }
