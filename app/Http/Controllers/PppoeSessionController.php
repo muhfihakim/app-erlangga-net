@@ -3,47 +3,117 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Models\Nas;
 use App\Models\Paket;
 use App\Models\Pppoe;
 use App\Models\Radacct;
+use App\Services\MikroTikService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Yajra\DataTables\Facades\DataTables;
 
 class PppoeSessionController extends Controller
 {
     /**
+     * Ambil peta sesi PPPoE online yang sudah divalidasi (heartbeat fresh + cross-check MikroTik).
+     */
+    private function getOnlineSessionsMap(MikroTikService $mikrotikService, bool $forceRefresh = false)
+    {
+        if ($forceRefresh) {
+            Cache::forget('mikrotik_pppoe_active');
+            Cache::forget('radius_online_sessions_map');
+            Cache::forget('radius_online_count');
+            Cache::forget('radacct_active_24h_count');
+            Cache::forget('radacct_stale_cleanup_lock');
+        }
+
+        return Cache::remember('radius_online_sessions_map', 25, function () use ($mikrotikService, $forceRefresh) {
+            $mkRes = Cache::get('mikrotik_pppoe_active');
+            if (!$mkRes || !isset($mkRes['success']) || !$mkRes['success']) {
+                $mkRes = $mikrotikService->getPppoeActive();
+                if ($mkRes && isset($mkRes['success']) && $mkRes['success']) {
+                    Cache::put('mikrotik_pppoe_active', $mkRes, 25);
+                }
+            }
+
+            $mikrotikOk = is_array($mkRes) && !empty($mkRes['success']);
+            $mkActiveList = $mikrotikOk ? ($mkRes['data'] ?? []) : [];
+            $mkActiveByName = collect($mkActiveList)
+                ->filter(fn ($s) => !empty($s['name']))
+                ->keyBy('name');
+            $activeUsernames = $mikrotikOk ? $mkActiveByName->keys()->all() : null;
+
+            // Bersihkan sesi ghost radacct secara berkala (maksimal 1x per 60 detik kecuali force refresh)
+            if ($forceRefresh || Cache::add('radacct_stale_cleanup_lock', true, 60)) {
+                try {
+                    Radacct::closeStaleSessions($activeUsernames);
+                } catch (\Throwable $e) {
+                    Log::warning('Gagal membersihkan sesi stale RADIUS: ' . $e->getMessage());
+                }
+            }
+
+            try {
+                $sessions = Radacct::genuinelyOnline()
+                    ->select(
+                        'radacctid',
+                        'username',
+                        'framedipaddress',
+                        'callingstationid',
+                        'acctstarttime',
+                        'acctupdatetime',
+                        'acctsessiontime',
+                        'acctoutputoctets',
+                        'acctinputoctets'
+                    )
+                    ->orderByDesc('radacctid')
+                    ->get()
+                    ->unique('username')
+                    ->keyBy('username');
+
+                // Pada topologi single-router dan MikroTik terhubung, jadikan sesi live MikroTik sebagai kebenaran utama
+                if ($mikrotikOk && Nas::count() <= 1) {
+                    $sessions = $sessions->filter(fn ($row, $uname) => $mkActiveByName->has($uname));
+
+                    foreach ($mkActiveByName as $uname => $mkSess) {
+                        if (!$sessions->has($uname)) {
+                            $sessions->put($uname, (object) [
+                                'radacctid' => null,
+                                'username' => $uname,
+                                'framedipaddress' => $mkSess['address'] ?? null,
+                                'callingstationid' => $mkSess['caller-id'] ?? null,
+                                'acctstarttime' => null,
+                                'acctupdatetime' => now(),
+                                'acctsessiontime' => 0,
+                                'acctoutputoctets' => (int) ($mkSess['bytes-out'] ?? 0),
+                                'acctinputoctets' => (int) ($mkSess['bytes-in'] ?? 0),
+                                'mikrotik_uptime' => $mkSess['uptime'] ?? null,
+                            ]);
+                        }
+                    }
+                }
+
+                return $sessions;
+            } catch (\Throwable $e) {
+                Log::warning('Gagal memuat sesi aktif dari database RADIUS: ' . $e->getMessage());
+                return collect();
+            }
+        });
+    }
+
+    /**
      * Tampilkan daftar akun PPPoE dengan status sesi real-time dari RADIUS.
      */
-    public function index(Request $request)
+    public function index(Request $request, MikroTikService $mikrotikService)
     {
         $filterStatus = $request->input('status', '');
         $filterPaket = $request->input('paket_id', '');
+        $forceRefresh = $request->boolean('refresh');
+
+        $onlineSessions = $this->getOnlineSessionsMap($mikrotikService, $forceRefresh);
 
         if ($request->ajax()) {
-            // Ambil session online dari FreeRADIUS (cache 30 detik untuk performa)
-            $onlineSessions = Cache::remember('radius_online_sessions_map', 30, function () {
-                try {
-                    return Radacct::whereNull('acctstoptime')
-                        ->select(
-                            'radacctid',
-                            'username',
-                            'framedipaddress',
-                            'callingstationid',
-                            'acctstarttime',
-                            'acctsessiontime',
-                            'acctoutputoctets',
-                            'acctinputoctets'
-                        )
-                        ->get()
-                        ->keyBy('username');
-                } catch (\Throwable $e) {
-                    Log::warning('Gagal memuat sesi aktif dari database RADIUS: ' . $e->getMessage());
-                    return collect();
-                }
-            });
-
             $onlineUsernames = $onlineSessions->keys()->all();
 
             $query = Pppoe::with(['customer', 'paket'])->select('pppoes.*');
@@ -114,7 +184,14 @@ class PppoeSessionController extends Controller
                 })
                 ->addColumn('uptime', function ($pppoe) use ($onlineSessions) {
                     $session = $onlineSessions->get($pppoe->username);
-                    if (!$session || !$session->acctstarttime) {
+                    if (!$session) {
+                        return '<div style="text-align: center; color: #94a3b8; font-size: 11px;">-</div>';
+                    }
+                    if (!$session->acctstarttime) {
+                        $mkUptime = $session->mikrotik_uptime ?? null;
+                        if ($mkUptime) {
+                            return '<div style="text-align: center;"><div style="font-size: 11px; font-weight: 600; color: #15803d; font-family: monospace;">' . e($mkUptime) . '</div><div style="font-size: 10px; color: #94a3b8;">via MikroTik</div></div>';
+                        }
                         return '<div style="text-align: center; color: #94a3b8; font-size: 11px;">-</div>';
                     }
                     $start = Carbon::parse($session->acctstarttime)->setTimezone(config('app.timezone', 'Asia/Jakarta'));
@@ -153,28 +230,23 @@ class PppoeSessionController extends Controller
                         . '</div>';
                 })
                 ->rawColumns(['pelanggan', 'username_col', 'paket', 'status_badge', 'ip_address', 'uptime', 'traffic', 'opsi'])
+                ->with('onlineCount', $onlineSessions->count())
                 ->make(true);
         }
 
-        // Statistik ringkas (Total Akun PPPoE, Sesi Online Aktif, Aktivitas 24 Jam)
+        // Statistik ringkas (Total Akun PPPoE, Sesi Online Aktif terverifikasi, Aktivitas 24 Jam)
         $totalPppoeCount = Cache::remember('pppoe_total_count', 60, function () {
             return Pppoe::count();
         });
 
-        $onlineSessionsCount = Cache::remember('radius_online_count', 30, function () {
-            try {
-                return Radacct::whereNull('acctstoptime')->count();
-            } catch (\Throwable $e) {
-                Log::warning('Gagal menghitung online sessions RADIUS: ' . $e->getMessage());
-                return 0;
-            }
-        });
+        $onlineSessionsCount = $onlineSessions->count();
 
         $active24h = Cache::remember('radacct_active_24h_count', 60, function () {
             try {
                 return Radacct::where('acctupdatetime', '>=', now()->subHours(24))
                     ->orWhere('acctstarttime', '>=', now()->subHours(24))
-                    ->count();
+                    ->distinct('username')
+                    ->count('username');
             } catch (\Throwable $e) {
                 Log::warning('Gagal menghitung active 24h RADIUS: ' . $e->getMessage());
                 return 0;

@@ -36,6 +36,9 @@
             </p>
         </div>
         <div class="flex items-center gap-2">
+            <button type="button" onclick="reloadTable(true)" class="btn-cancel !h-8.5 !px-3.5 text-xs font-semibold flex items-center gap-1.5 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-xs" title="Sinkronkan ulang sesi aktif MikroTik & RADIUS">
+                <i id="refreshIcon" class="fa-solid fa-rotate text-sky-600"></i> Refresh Sesi
+            </button>
             <a href="{{ route('pppoe.index') }}" class="btn-cancel !h-8.5 !px-3.5 text-xs font-semibold flex items-center gap-1.5 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-xs">
                 <i class="fa-solid fa-network-wired text-emerald-600"></i> PPPoE Aktif
             </a>
@@ -63,7 +66,7 @@
                 <i class="fa-solid fa-wifi"></i>
             </div>
             <div>
-                <div class="stat-val text-emerald-600">{{ number_format($stats['online'], 0, ',', '.') }}</div>
+                <div id="stat-online-count" class="stat-val text-emerald-600">{{ number_format($stats['online'], 0, ',', '.') }}</div>
                 <div class="stat-lbl">Sesi Online Aktif</div>
             </div>
         </div>
@@ -334,6 +337,7 @@
         <script>
             let sessionTable;
             let currentLoadedData = null;
+            let forceSessionRefresh = false;
 
             $(document).ready(function() {
                 sessionTable = $('#session-table').DataTable({
@@ -350,6 +354,16 @@
                         data: function(d) {
                             d.status = $('#filter-status').val();
                             d.paket_id = $('#filter-paket').val();
+                            if (forceSessionRefresh) {
+                                d.refresh = 1;
+                            }
+                        },
+                        dataSrc: function(json) {
+                            forceSessionRefresh = false;
+                            if (typeof json.onlineCount !== 'undefined') {
+                                $('#stat-online-count').text(Number(json.onlineCount).toLocaleString('id-ID'));
+                            }
+                            return json.data;
                         }
                     },
                     columns: [
@@ -444,12 +458,16 @@
                 });
             });
 
-            function reloadTable() {
+            function reloadTable(force = false) {
+                forceSessionRefresh = Boolean(force);
                 const icon = document.getElementById('refreshIcon');
                 if (icon) icon.classList.add('fa-spin');
                 if (sessionTable) {
                     sessionTable.ajax.reload(function() {
                         if (icon) icon.classList.remove('fa-spin');
+                        if (force && typeof showToast === 'function') {
+                            showToast('Status sesi PPPoE berhasil disegarkan.', 'success');
+                        }
                     }, false);
                 }
             }

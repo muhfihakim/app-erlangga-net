@@ -139,12 +139,20 @@ class ScreenController extends Controller
         $uptime = '-';
         $rxPower = null;
 
-        // Cek FreeRADIUS sesi aktif
+        // Cek FreeRADIUS sesi aktif (pastikan heartbeat baru untuk menghindari sesi ghost)
         if ($customer->pppoe_username) {
             try {
+                $cutoff = now()->subMinutes(\App\Models\Radacct::ACTIVE_HEARTBEAT_MINUTES);
                 $onlineSession = DB::connection('radius')->table('radacct')
                     ->where('username', $customer->pppoe_username)
                     ->whereNull('acctstoptime')
+                    ->where(function ($q) use ($cutoff) {
+                        $q->where('acctupdatetime', '>=', $cutoff)
+                          ->orWhere(function ($sub) use ($cutoff) {
+                              $sub->whereNull('acctupdatetime')
+                                  ->where('acctstarttime', '>=', $cutoff);
+                          });
+                    })
                     ->orderBy('radacctid', 'desc')
                     ->first();
 
@@ -628,9 +636,9 @@ class ScreenController extends Controller
 
         if (!empty($usernames)) {
             try {
-                // 1. Prioritaskan sesi yang sedang aktif / online saat ini (acctstoptime IS NULL)
+                // 1. Prioritaskan sesi yang benar-benar masih aktif / online saat ini
                 $activeSession = Radacct::whereIn('username', $usernames)
-                    ->whereNull('acctstoptime')
+                    ->genuinelyOnline()
                     ->orderByDesc('radacctid')
                     ->first();
 

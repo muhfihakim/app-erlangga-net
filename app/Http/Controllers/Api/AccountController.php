@@ -92,10 +92,18 @@ class AccountController extends Controller
         // Query FreeRADIUS radacct jika database radius tersedia
         if (!empty($username)) {
             try {
-                // Sesi aktif saat ini (Online jika acctstoptime IS NULL)
+                // Sesi aktif saat ini (acctstoptime NULL dan heartbeat masih baru)
+                $cutoff = now()->subMinutes(\App\Models\Radacct::ACTIVE_HEARTBEAT_MINUTES);
                 $onlineSession = DB::connection('radius')->table('radacct')
                     ->where('username', $username)
                     ->whereNull('acctstoptime')
+                    ->where(function ($q) use ($cutoff) {
+                        $q->where('acctupdatetime', '>=', $cutoff)
+                          ->orWhere(function ($sub) use ($cutoff) {
+                              $sub->whereNull('acctupdatetime')
+                                  ->where('acctstarttime', '>=', $cutoff);
+                          });
+                    })
                     ->orderBy('radacctid', 'desc')
                     ->first();
 
@@ -126,15 +134,21 @@ class AccountController extends Controller
                     ->get();
 
                 foreach ($recentRecords as $rec) {
+                    $lastSeen = $rec->acctupdatetime ?? $rec->acctstarttime;
+                    $recIsOnline = empty($rec->acctstoptime) && $lastSeen && Carbon::parse($lastSeen)->gte($cutoff);
+                    $stopLabel = $rec->acctstoptime
+                        ? Carbon::parse($rec->acctstoptime)->format('d/m/Y H:i')
+                        : ($recIsOnline ? 'Aktif Sekarang' : ($lastSeen ? Carbon::parse($lastSeen)->format('d/m/Y H:i') : '-'));
+
                     $recentSessions[] = [
                         'ip_address'      => $rec->framedipaddress ?? '-',
                         'waktu_konek'     => $rec->acctstarttime ? Carbon::parse($rec->acctstarttime)->format('d/m/Y H:i') : '-',
-                        'waktu_putus'     => $rec->acctstoptime ? Carbon::parse($rec->acctstoptime)->format('d/m/Y H:i') : 'Aktif Sekarang',
+                        'waktu_putus'     => $stopLabel,
                         'durasi'          => $this->formatDuration((int) ($rec->acctsessiontime ?? 0)),
                         'download'        => $this->formatBytes((float) ($rec->acctoutputoctets ?? 0)),
                         'upload'          => $this->formatBytes((float) ($rec->acctinputoctets ?? 0)),
                         'total'           => $this->formatBytes((float) (($rec->acctoutputoctets ?? 0) + ($rec->acctinputoctets ?? 0))),
-                        'status'          => $rec->acctstoptime ? 'selesai' : 'online',
+                        'status'          => $recIsOnline ? 'online' : 'selesai',
                     ];
                 }
             } catch (\Throwable $e) {

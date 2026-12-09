@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class Radacct extends Model
 {
+    public const ACTIVE_HEARTBEAT_MINUTES = 15;
+
     protected $connection = 'radius';
     protected $table = 'radacct';
     protected $primaryKey = 'radacctid';
@@ -47,11 +49,96 @@ class Radacct extends Model
     ];
 
     /**
-     * Cek apakah sesi saat ini sedang online/aktif.
+     * Scope sesi yang benar-benar aktif (belum stop & masih mengirim interim-update / baru mulai).
+     */
+    public function scopeGenuinelyOnline($query, int $staleMinutes = self::ACTIVE_HEARTBEAT_MINUTES)
+    {
+        $cutoff = now()->subMinutes($staleMinutes);
+
+        return $query->whereNull('acctstoptime')
+            ->where(function ($q) use ($cutoff) {
+                $q->where('acctupdatetime', '>=', $cutoff)
+                    ->orWhere(function ($sub) use ($cutoff) {
+                        $sub->whereNull('acctupdatetime')
+                            ->where('acctstarttime', '>=', $cutoff);
+                    });
+            });
+    }
+
+    /**
+     * Tutup sesi ghost/stale di radacct yang acctstoptime-nya tertinggal NULL.
+     */
+    public static function closeStaleSessions(?array $activeMikrotikUsernames = null, int $staleMinutes = self::ACTIVE_HEARTBEAT_MINUTES): int
+    {
+        $closed = 0;
+        $cutoff = now()->subMinutes($staleMinutes);
+
+        // 1. Tutup seluruh sesi yang tidak mendapat interim-update melewati batas toleransi
+        $staleRows = static::whereNull('acctstoptime')
+            ->where(function ($q) use ($cutoff) {
+                $q->where('acctupdatetime', '<', $cutoff)
+                    ->orWhere(function ($sub) use ($cutoff) {
+                        $sub->whereNull('acctupdatetime')
+                            ->where('acctstarttime', '<', $cutoff);
+                    })
+                    ->orWhere(function ($sub) {
+                        $sub->whereNull('acctupdatetime')
+                            ->whereNull('acctstarttime');
+                    });
+            })
+            ->get(['radacctid', 'acctupdatetime', 'acctstarttime']);
+
+        foreach ($staleRows as $row) {
+            $stopTime = $row->acctupdatetime ?? $row->acctstarttime ?? now();
+            $closed += static::where('radacctid', $row->radacctid)->update([
+                'acctstoptime' => $stopTime,
+                'acctterminatecause' => 'Lost-Service',
+            ]);
+        }
+
+        // 2. Pada topologi single-router, sesi unclosed yang tidak ada di MikroTik aktif > 2 menit juga langsung ditutup
+        if ($activeMikrotikUsernames !== null && Nas::count() <= 1) {
+            $graceCutoff = now()->subMinutes(2);
+            $ghostQuery = static::whereNull('acctstoptime')
+                ->where(function ($q) use ($graceCutoff) {
+                    $q->where('acctupdatetime', '<', $graceCutoff)
+                        ->orWhere(function ($sub) use ($graceCutoff) {
+                            $sub->whereNull('acctupdatetime')
+                                ->where('acctstarttime', '<', $graceCutoff);
+                        });
+                });
+
+            if (!empty($activeMikrotikUsernames)) {
+                $ghostQuery->whereNotIn('username', $activeMikrotikUsernames);
+            }
+
+            foreach ($ghostQuery->get(['radacctid', 'acctupdatetime', 'acctstarttime']) as $row) {
+                $stopTime = $row->acctupdatetime ?? $row->acctstarttime ?? now();
+                $closed += static::where('radacctid', $row->radacctid)->update([
+                    'acctstoptime' => $stopTime,
+                    'acctterminatecause' => 'Lost-Service',
+                ]);
+            }
+        }
+
+        return $closed;
+    }
+
+    /**
+     * Cek apakah sesi saat ini benar-benar sedang online/aktif.
      */
     public function getIsOnlineAttribute(): bool
     {
-        return is_null($this->acctstoptime);
+        if (!is_null($this->acctstoptime)) {
+            return false;
+        }
+
+        $lastSeen = $this->acctupdatetime ?? $this->acctstarttime;
+        if (!$lastSeen) {
+            return false;
+        }
+
+        return $lastSeen->gte(now()->subMinutes(self::ACTIVE_HEARTBEAT_MINUTES));
     }
 
     /**
