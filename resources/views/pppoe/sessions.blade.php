@@ -130,6 +130,7 @@
         </div>
     </div>
 
+    @push('modals')
     <!-- Modal Detail Lengkap & Riwayat Sesi -->
     <div class="modal-overlay" id="accountDetailModal">
         <div class="modal-box max-w-4xl bg-white border border-slate-300 shadow-2xl rounded-2xl overflow-hidden">
@@ -148,7 +149,7 @@
                 </button>
             </div>
 
-            <div class="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+            <div class="modal-body p-6 space-y-5 max-h-[80vh] overflow-y-auto bg-white">
                 <!-- Loading State -->
                 <div id="modalDetailLoading" class="py-12 text-center text-slate-400">
                     <i class="fa-solid fa-circle-notch fa-spin text-2xl text-sky-500 mb-2"></i>
@@ -322,6 +323,7 @@
             </div>
         </div>
     </div>
+    @endpush
 
     @section('Scripts')
         <script src="{{ asset('dist/js/jquery.dataTables.min.js') }}"></script>
@@ -472,45 +474,17 @@
                 }
             }
 
-            function openCustomModal(modalId) {
-                const modal = document.getElementById(modalId);
-                if (modal) {
-                    modal.classList.add('open');
-                    document.body.style.overflow = 'hidden';
-                }
-            }
-
-            function closeCustomModal(modalId) {
-                const modal = document.getElementById(modalId);
-                if (modal) {
-                    modal.classList.remove('open');
-                    document.body.style.overflow = '';
-                }
-            }
-
-            // Close on overlay click or Escape key
-            document.addEventListener('keydown', function(e) {
-                if (e.key === 'Escape') {
-                    closeCustomModal('accountDetailModal');
-                }
-            });
-
-            const accountModalEl = document.getElementById('accountDetailModal');
-            if (accountModalEl) {
-                accountModalEl.addEventListener('click', function(e) {
-                    if (e.target === this) {
-                        closeCustomModal('accountDetailModal');
-                    }
-                });
-            }
-
             // Buka Modal Detail Lengkap & Riwayat Sesi
             function showAccountDetail(username, customerName) {
-                openCustomModal('accountDetailModal');
                 const loading = document.getElementById('modalDetailLoading');
                 const content = document.getElementById('modalDetailContent');
+                loading.innerHTML = `
+                    <i class="fa-solid fa-circle-notch fa-spin text-2xl text-sky-500 mb-2"></i>
+                    <p class="text-xs font-semibold text-slate-600">Mengambil data sesi dan riwayat koneksi...</p>
+                `;
                 loading.classList.remove('hidden');
                 content.classList.add('hidden');
+                openCustomModal('accountDetailModal');
                 currentLoadedData = null;
 
                 document.getElementById('modalAccountSubtitle').innerText = `${username} • ${customerName || 'PPPoE'}`;

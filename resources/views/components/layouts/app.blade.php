@@ -30,6 +30,8 @@
     <!-- Mobile Navigation -->
     <x-layouts.mobile-nav />
 
+    @stack('modals')
+
     <!-- Global Delete Confirmation Modal -->
     <div class="modal-overlay" id="globalDeleteModal">
         <div class="modal-box max-w-md bg-white border border-slate-300 shadow-2xl rounded-2xl overflow-hidden">

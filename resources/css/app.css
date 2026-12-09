@@ -496,24 +496,28 @@
        MODAL (Hakatech Style)
        ===================================================================== */
     .modal-overlay {
-        position: fixed; inset: 0; z-index: 500;
-        background: rgba(15,23,42,.65); backdrop-filter: blur(4px);
+        position: fixed; inset: 0; z-index: 2500;
+        background: rgba(15,23,42,.6); backdrop-filter: blur(4px);
         display: flex; align-items: flex-start; justify-content: center;
         padding: 2rem 1rem 1rem; overflow-y: auto;
-        opacity: 0; pointer-events: none;
-        transition: opacity .25s ease;
+        opacity: 0; visibility: hidden; pointer-events: none;
+        transition: opacity .25s ease, visibility 0s linear .25s;
     }
-    .modal-overlay.open { opacity: 1; pointer-events: all; }
+    .modal-overlay.open {
+        opacity: 1; visibility: visible; pointer-events: all;
+        transition: opacity .25s ease, visibility 0s;
+    }
     .modal-overlay.modal-centered {
         align-items: center;
         padding: 1.5rem 1rem;
     }
 
     .modal-box {
-        @apply bg-white rounded-2xl w-[95vw] sm:w-full max-w-2xl shadow-2xl flex flex-col transition-all duration-300 border border-slate-300;
+        @apply bg-white rounded-2xl w-[95vw] sm:w-full max-w-2xl shadow-2xl flex flex-col border border-slate-300;
         transform: scale(.95) translateY(20px);
         opacity: 0; margin-bottom: 2rem;
         overflow: hidden;
+        transition: transform .25s cubic-bezier(0.4, 0, 0.2, 1), opacity .25s ease;
     }
     .modal-overlay.modal-centered .modal-box {
         margin-bottom: 0;
